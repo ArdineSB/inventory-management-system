@@ -74,4 +74,11 @@ class AdminController extends Controller
 
         return redirect()->back();
     }
+
+    public function viewSupplier()
+    {
+        $suppliers = Supplier::all();
+
+        return view('admin.view_supplier', compact('suppliers'));
+    }
 }
