@@ -29,4 +29,13 @@ class AdminController extends Controller
 
         return view('admin.view_category', compact('categories'));
     }
+
+    public function deleteCategory($id)
+    {
+        $category = Category::findOrFail($id);
+
+        $category->delete();
+
+        return redirect()->back();
+    }
 }

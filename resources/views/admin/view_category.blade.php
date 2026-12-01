@@ -10,6 +10,7 @@
             <tr>
                 <th>Category ID</th>
                 <th>Category Name</th>
+                <th>Action</th>
             </tr>
         </thead>
         <tbody>
@@ -17,6 +18,13 @@
                 <tr>
                     <td>{{ $category->id }}</td>
                     <td>{{ $category->category_name }}</td>
+                    <td>
+                        <a href="{{ route('admin.delete_category', $category->id) }}"
+                           class="btn btn-danger"
+                           onclick="return confirm('Are you sure?')">
+                            Delete
+                        </a>
+                    </td>
                 </tr>
             @endforeach
         </tbody>
