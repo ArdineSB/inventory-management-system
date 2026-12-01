@@ -201,8 +201,9 @@ class AdminController extends Controller
     {
         $products = Products::where('product_quantity', '>', 0)->get();
         $cart = session('cart', []);
+        $orders = Order::all();
 
-        return view('admin.orders', compact('products', 'cart'));
+        return view('admin.orders', compact('products', 'cart', 'orders'));
     }
 
     public function post_orders($id)
@@ -254,5 +255,108 @@ class AdminController extends Controller
         session(['cart' => $cart]);
 
         return redirect()->route('admin.view_orders');
+    }
+
+    public function place_order(Request $request)
+    {
+        $cart = session('cart', []);
+
+        if (empty($cart)) {
+            return redirect()->route('admin.view_orders');
+        }
+
+        $validated = $request->validate([
+            'customer_name' => 'required',
+            'phone' => 'nullable',
+            'email' => 'nullable|email',
+        ]);
+
+        DB::transaction(function () use ($cart, $validated) {
+            $grand_total = 0;
+            foreach ($cart as $item) {
+                $grand_total += $item['quantity'] * $item['price'];
+            }
+
+            $order = Order::create([
+                'customer_name' => $validated['customer_name'],
+                'phone' => $validated['phone'] ?? null,
+                'email' => $validated['email'] ?? null,
+                'status' => 'pending',
+                'order_date' => now()->toDateString(),
+                'total' => $grand_total,
+            ]);
+
+            foreach ($cart as $product_id => $item) {
+                $product = Products::findOrFail($product_id);
+
+                if ($product->product_quantity < $item['quantity']) {
+                    throw new \Exception('Insufficient stock for ' . $product->product_name);
+                }
+
+                OrderItem::create([
+                    'order_id' => $order->id,
+                    'product_id' => $product->id,
+                    'quantity' => $item['quantity'],
+                    'price' => $item['price'],
+                    'subtotal' => $item['quantity'] * $item['price'],
+                ]);
+
+                // Decrease the product quantity in the product table
+                $product->product_quantity -= $item['quantity'];
+                $product->save();
+            }
+        });
+
+        session()->forget('cart');
+
+        return redirect()->route('admin.view_orders')->with('order_message', 'Order placed successfully');
+    }
+
+    public function view_order($id)
+    {
+        $order = Order::with('items.product')->findOrFail($id);
+
+        return view('admin.view_order', compact('order'));
+    }
+
+    public function update_quantity(Request $request, $id)
+    {
+        $item = OrderItem::findOrFail($id);
+
+        DB::transaction(function () use ($item, $request) {
+            $product = Products::findOrFail($item->product_id);
+
+            $new_quantity = max(1, (int) $request->quantity);
+            $old_quantity = $item->quantity;
+
+            // Find the difference
+            $difference = $new_quantity - $old_quantity;
+
+            // added quantity must not exceed the available stock
+            if ($difference > 0 && $difference > $product->product_quantity) {
+                $new_quantity = $old_quantity + $product->product_quantity;
+                $difference = $new_quantity - $old_quantity;
+            }
+
+            // Update the quantity in the order items table
+            $item->quantity = $new_quantity;
+            $item->subtotal = $item->quantity * $item->price;
+            $item->save();
+
+            if ($difference > 0) {
+                // Decrease the product quantity in the product table
+                $product->product_quantity -= $difference;
+                $product->save();
+            } elseif ($difference < 0) {
+                // Increase the product quantity in the product table
+                $product->product_quantity += abs($difference);
+                $product->save();
+            }
+
+            $item->order->total = $item->order->items()->sum('subtotal');
+            $item->order->save();
+        });
+
+        return redirect()->back();
     }
 }

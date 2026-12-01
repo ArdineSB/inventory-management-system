@@ -55,6 +55,20 @@
                         <strong>Total Balance</strong>
                         <strong>{{ $grand_total }}</strong>
                     </div>
+
+                    <form action="{{ route('admin.place_order') }}" method="POST" class="mt-3">
+                        @csrf
+                        <div class="mb-2">
+                            <input type="text" name="customer_name" class="form-control" placeholder="customer name" required>
+                        </div>
+                        <div class="mb-2">
+                            <input type="text" name="phone" class="form-control" placeholder="phone">
+                        </div>
+                        <div class="mb-2">
+                            <input type="email" name="email" class="form-control" placeholder="email">
+                        </div>
+                        <button type="submit" class="btn btn-primary">Place Order</button>
+                    </form>
                 </div>
             </div>
         </div>
@@ -74,4 +88,37 @@
             </div>
         </div>
     </div>
+
+    <h3 class="mt-4">Order List</h3>
+
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Order ID</th>
+                <th>Customer</th>
+                <th>Phone</th>
+                <th>Email</th>
+                <th>Date</th>
+                <th>Status</th>
+                <th>Total</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach ($orders as $order)
+                <tr>
+                    <td>{{ $order->id }}</td>
+                    <td>{{ $order->customer_name }}</td>
+                    <td>{{ $order->phone }}</td>
+                    <td>{{ $order->email }}</td>
+                    <td>{{ $order->order_date }}</td>
+                    <td>{{ $order->status }}</td>
+                    <td>{{ $order->total }}</td>
+                    <td>
+                        <a href="{{ route('admin.view_order', $order->id) }}" class="btn btn-sm btn-info">View</a>
+                    </td>
+                </tr>
+            @endforeach
+        </tbody>
+    </table>
 @endsection
