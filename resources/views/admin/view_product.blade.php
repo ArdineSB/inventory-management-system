@@ -10,6 +10,7 @@
             <tr>
                 <th>Product Image</th>
                 <th>Product Name</th>
+                <th>Product Description</th>
                 <th>Product Quantity</th>
                 <th>Product Price</th>
                 <th>Category Name</th>
@@ -24,6 +25,7 @@
                         <img src="{{ asset('db_image/' . $product->product_image) }}" alt="{{ $product->product_image }}" style="width: 100px;">
                     </td>
                     <td>{{ $product->product_name }}</td>
+                    <td>{{ $product->product_description }}</td>
                     <td>{{ $product->product_quantity }}</td>
                     <td>{{ $product->product_price }}</td>
                     <td>{{ $product->category_name }}</td>

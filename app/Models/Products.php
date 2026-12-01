@@ -16,5 +16,6 @@ class Products extends Model
         'product_price',
         'category_name',
         'supplier_name',
+        'product_description',
     ];
 }

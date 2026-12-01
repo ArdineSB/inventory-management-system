@@ -22,6 +22,10 @@
             <input type="text" name="product_name" class="form-control" placeholder="Enter product name">
         </div>
         <div class="mb-3">
+            <label class="form-label">Product Description</label>
+            <textarea class="form-control" id="product_description" name="product_description" placeholder="enter product description"></textarea>
+        </div>
+        <div class="mb-3">
             <label class="form-label">Product Quantity</label>
             <input type="number" name="product_quantity" class="form-control" placeholder="quantity" min="1">
         </div>

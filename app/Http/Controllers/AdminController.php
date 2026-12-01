@@ -123,6 +123,7 @@ class AdminController extends Controller
 
         $product = new Products;
         $product->product_name = $request->product_name;
+        $product->product_description = $request->product_description;
         $product->product_quantity = $request->product_quantity;
         $product->product_price = $request->product_price;
         $product->category_name = $request->category_name;
@@ -171,6 +172,7 @@ class AdminController extends Controller
         $product = Products::findOrFail($id);
 
         $product->product_name = $request->product_name;
+        $product->product_description = $request->product_description;
         $product->product_quantity = $request->product_quantity;
         $product->product_price = $request->product_price;
         $product->category_name = $request->category_name;

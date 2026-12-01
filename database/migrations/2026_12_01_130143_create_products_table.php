@@ -15,10 +15,11 @@ return new class extends Migration
             $table->id();
             $table->string('product_image')->nullable();
             $table->string('product_name');
-            $table->integer('product_quantity');
-            $table->double('product_price');
-            $table->string('category_name');
-            $table->string('supplier_name');
+            $table->integer('product_quantity')->nullable();
+            $table->double('product_price')->nullable();
+            $table->string('category_name')->nullable();
+            $table->string('supplier_name')->nullable();
+            $table->text('product_description')->nullable();
             $table->timestamps();
         });
     }
