@@ -141,4 +141,11 @@ class AdminController extends Controller
 
         return redirect()->route('admin.add_product')->with('add_product_message', 'Product added successfully');
     }
+
+    public function viewProduct()
+    {
+        $products = Products::all();
+
+        return view('admin.view_product', compact('products'));
+    }
 }

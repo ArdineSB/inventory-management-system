@@ -11,6 +11,7 @@
                 <a class="nav-link dropdown-toggle" href="#" id="productDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">Product</a>
                 <ul class="dropdown-menu" aria-labelledby="productDropdown">
                     <li><a class="dropdown-item" href="{{ route('admin.add_product') }}">Add Product</a></li>
+                    <li><a class="dropdown-item" href="{{ route('admin.view_product') }}">View Product</a></li>
                 </ul>
             </li>
         </div>
