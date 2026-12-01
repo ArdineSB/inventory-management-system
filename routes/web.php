@@ -48,6 +48,14 @@ Route::group(['middleware' => 'admin'], function () {
     Route::get('update_product/{id}', [AdminController::class, 'update_product'])->name('admin.update_product');
 
     Route::post('post_update_product/{id}', [AdminController::class, 'post_update_product'])->name('admin.post_update_product');
+
+    Route::get('orders', [AdminController::class, 'viewOrders'])->name('admin.view_orders');
+
+    Route::get('post_orders/{id}', [AdminController::class, 'post_orders'])->name('admin.post_orders');
+
+    Route::post('update_cart_quantity/{id}', [AdminController::class, 'update_cart_quantity'])->name('admin.update_cart_quantity');
+
+    Route::get('remove_cart/{id}', [AdminController::class, 'remove_cart'])->name('admin.remove_cart');
 });
 
 Route::get('/dashboard', [UserController::class, 'Dashboard'])->middleware(['auth', 'verified'])->name('dashboard');

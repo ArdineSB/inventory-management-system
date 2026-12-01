@@ -6,6 +6,9 @@ use Illuminate\Http\Request;
 use App\Models\Category;
 use App\Models\Supplier;
 use App\Models\Products;
+use App\Models\Order;
+use App\Models\OrderItem;
+use Illuminate\Support\Facades\DB;
 
 class AdminController extends Controller
 {
@@ -192,5 +195,64 @@ class AdminController extends Controller
         }
 
         return redirect()->route('admin.update_product', ['id' => $product->id])->with('update_product_message', 'Product updated successfully');
+    }
+
+    public function viewOrders()
+    {
+        $products = Products::where('product_quantity', '>', 0)->get();
+        $cart = session('cart', []);
+
+        return view('admin.orders', compact('products', 'cart'));
+    }
+
+    public function post_orders($id)
+    {
+        $product = Products::findOrFail($id);
+        $cart = session('cart', []);
+
+        // Checking if product already exist in cart
+        if (isset($cart[$id])) {
+            if ($cart[$id]['quantity'] < $product->product_quantity) {
+                $cart[$id]['quantity']++;
+            }
+        } else {
+            $cart[$id] = [
+                'product_name' => $product->product_name,
+                'price' => $product->product_price,
+                'quantity' => 1,
+            ];
+        }
+
+        session(['cart' => $cart]);
+
+        return redirect()->route('admin.view_orders');
+    }
+
+    public function update_cart_quantity(Request $request, $id)
+    {
+        $product = Products::findOrFail($id);
+        $cart = session('cart', []);
+
+        if (isset($cart[$id])) {
+            $quantity = max(1, (int) $request->quantity);
+
+            if ($quantity > $product->product_quantity) {
+                $quantity = $product->product_quantity;
+            }
+
+            $cart[$id]['quantity'] = $quantity;
+            session(['cart' => $cart]);
+        }
+
+        return redirect()->route('admin.view_orders');
+    }
+
+    public function remove_cart($id)
+    {
+        $cart = session('cart', []);
+        unset($cart[$id]);
+        session(['cart' => $cart]);
+
+        return redirect()->route('admin.view_orders');
     }
 }

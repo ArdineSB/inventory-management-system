@@ -7,6 +7,7 @@
             <a class="nav-link" href="{{ route('admin.view_category') }}">View Category</a>
             <a class="nav-link" href="{{ route('admin.add_supplier') }}">Add Supplier</a>
             <a class="nav-link" href="{{ route('admin.view_supplier') }}">View Supplier</a>
+            <a class="nav-link" href="{{ route('admin.view_orders') }}">Orders</a>
             <li class="nav-item dropdown">
                 <a class="nav-link dropdown-toggle" href="#" id="productDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">Product</a>
                 <ul class="dropdown-menu" aria-labelledby="productDropdown">
