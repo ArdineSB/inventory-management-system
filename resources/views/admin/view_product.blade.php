@@ -29,7 +29,7 @@
                     <td>{{ $product->category_name }}</td>
                     <td>{{ $product->supplier_name }}</td>
                     <td>
-                        <a href="#" class="btn btn-warning">Update</a>
+                        <a href="{{ route('admin.update_product', $product->id) }}" class="btn btn-warning">Update</a>
                         <a href="{{ route('admin.delete_product', $product->id) }}" class="btn btn-danger" onclick="return confirm('Are you sure?')">Delete</a>
                     </td>
                 </tr>

@@ -156,4 +156,39 @@ class AdminController extends Controller
 
         return redirect()->back();
     }
+
+    public function update_product($id)
+    {
+        $product = Products::findOrFail($id);
+        $categories = Category::all();
+        $suppliers = Supplier::all();
+
+        return view('admin.update_product', compact('product', 'categories', 'suppliers'));
+    }
+
+    public function post_update_product(Request $request, $id)
+    {
+        $product = Products::findOrFail($id);
+
+        $product->product_name = $request->product_name;
+        $product->product_quantity = $request->product_quantity;
+        $product->product_price = $request->product_price;
+        $product->category_name = $request->category_name;
+        $product->supplier_name = $request->supplier_name;
+
+        $image = $request->file('product_image');
+
+        if ($image) {
+            $new_image_name = time() . '.' . $image->getClientOriginalExtension();
+            $product->product_image = $new_image_name;
+        }
+
+        $saved = $product->save();
+
+        if ($image && $saved) {
+            $image->move(public_path('db_image'), $new_image_name);
+        }
+
+        return redirect()->route('admin.update_product', ['id' => $product->id])->with('update_product_message', 'Product updated successfully');
+    }
 }
