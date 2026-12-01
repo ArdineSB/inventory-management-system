@@ -81,4 +81,11 @@ class AdminController extends Controller
 
         return view('admin.view_supplier', compact('suppliers'));
     }
+
+    public function deleteSupplier($id)
+    {
+        $spl_supplier = Supplier::findOrFail($id);
+        $spl_supplier->delete();
+        return redirect()->back();
+    }
 }

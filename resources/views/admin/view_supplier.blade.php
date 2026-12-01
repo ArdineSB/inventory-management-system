@@ -10,6 +10,7 @@
             <tr>
                 <th>Supplier Name</th>
                 <th>Supplier Contact</th>
+                <th>Action</th>
             </tr>
         </thead>
         <tbody>
@@ -17,6 +18,13 @@
                 <tr>
                     <td>{{ $supplier->supplier_name }}</td>
                     <td>{{ $supplier->supplier_contact }}</td>
+                    <td>
+                        <a href="{{ route('admin.delete_supplier', $supplier->id) }}"
+                           class="btn btn-danger"
+                           onclick="return confirm('Are you sure you want to delete this supplier?')">
+                            Delete
+                        </a>
+                    </td>
                 </tr>
             @endforeach
         </tbody>
