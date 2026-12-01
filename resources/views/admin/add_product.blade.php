@@ -4,7 +4,14 @@
 
 @section('content')
     <h2>Add Product</h2>
-    <form method="POST" enctype="multipart/form-data">
+
+    @if (session('add_product_message'))
+        <div class="bg-secondary" style="color: white;">
+            {{ session('add_product_message') }}
+        </div>
+    @endif
+
+    <form method="POST" action="{{ route('admin.post_add_product') }}" enctype="multipart/form-data">
         @csrf
         <div class="mb-3">
             <label class="form-label">Product Image</label>
@@ -25,16 +32,19 @@
         <div class="mb-3">
             <label class="form-label">Category</label>
             <select name="category_name" class="form-select">
-                <option>category 1</option>
-                <option>category 2</option>
-                <option>category 3</option>
+                <option value="">-- Select Category --</option>
+                @foreach ($categories as $category)
+                    <option value="{{ $category->category_name }}">{{ $category->category_name }}</option>
+                @endforeach
             </select>
         </div>
         <div class="mb-3">
             <label class="form-label">Supplier</label>
             <select name="supplier_name" class="form-select">
-                <option>SPL1</option>
-                <option>SPL2</option>
+                <option value="">-- Select Supplier --</option>
+                @foreach ($suppliers as $supplier)
+                    <option value="{{ $supplier->supplier_name }}">{{ $supplier->supplier_name }}</option>
+                @endforeach
             </select>
         </div>
         <button type="submit" class="btn btn-primary">Add Product</button>
