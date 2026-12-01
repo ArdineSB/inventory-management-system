@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\Category;
+use App\Models\Supplier;
 
 class AdminController extends Controller
 {
@@ -55,5 +56,22 @@ class AdminController extends Controller
         $category->save();
 
         return redirect('/view_category');
+    }
+
+    public function addSupplier()
+    {
+        return view('admin.add_supplier');
+    }
+
+    public function addSupplierPost(Request $request)
+    {
+        $supplier = new Supplier();
+
+        $supplier->supplier_name = $request->supplier_name;
+        $supplier->supplier_contact = $request->supplier_contact;
+
+        $supplier->save();
+
+        return redirect()->back();
     }
 }
