@@ -16,6 +16,8 @@ Route::group(['middleware' => 'admin'], function () {
 
     Route::post('add_category', [AdminController::class, 'post_add_category'])
         ->name('admin.post_add_category');
+
+    Route::get('view_category', [AdminController::class, 'viewCategory'])->name('admin.view_category');
 });
 
 Route::get('/dashboard', [UserController::class, 'Dashboard'])->middleware(['auth', 'verified'])->name('dashboard');

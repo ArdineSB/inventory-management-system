@@ -4,6 +4,7 @@
         <div class="navbar-nav d-flex flex-row">
             <a class="nav-link" href="{{ route('dashboard') }}">dashboard</a>
             <a class="nav-link" href="{{ route('admin.add_category') }}">add category</a>
+            <a class="nav-link" href="{{ route('admin.view_category') }}">View Category</a>
         </div>
         <form method="POST" action="{{ route('logout') }}">
             @csrf

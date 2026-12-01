@@ -22,4 +22,11 @@ class AdminController extends Controller
 
         return redirect()->back();
     }
+
+    public function viewCategory()
+    {
+        $categories = Category::all();
+
+        return view('admin.view_category', compact('categories'));
+    }
 }
