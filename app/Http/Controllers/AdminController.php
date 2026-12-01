@@ -88,4 +88,23 @@ class AdminController extends Controller
         $spl_supplier->delete();
         return redirect()->back();
     }
+
+    public function supplierUpdate($id)
+    {
+        $supplier = Supplier::find($id);
+
+        return view('admin.update_supplier', compact('supplier'));
+    }
+
+    public function supplierUpdatePost(Request $request, $id)
+    {
+        $supplier = Supplier::find($id);
+
+        $supplier->supplier_name = $request->supplier_name;
+        $supplier->supplier_contact = $request->supplier_contact;
+
+        $supplier->save();
+
+        return redirect('/view_supplier');
+    }
 }
