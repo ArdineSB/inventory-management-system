@@ -26,6 +26,7 @@
                         <th>Quantity</th>
                         <th>Price</th>
                         <th>Subtotal</th>
+                        <th>Action</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -41,6 +42,9 @@
                             </td>
                             <td>{{ $item->price }}</td>
                             <td>{{ $item->subtotal }}</td>
+                            <td>
+                                <a href="{{ route('admin.remove_order', $item->id) }}" class="btn btn-sm btn-danger">Remove</a>
+                            </td>
                         </tr>
                     @endforeach
                 </tbody>

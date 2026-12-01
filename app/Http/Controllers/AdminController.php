@@ -359,4 +359,26 @@ class AdminController extends Controller
 
         return redirect()->back();
     }
+
+    public function removeOrder($id)
+    {
+        $item = OrderItem::findOrFail($id);
+
+        DB::transaction(function () use ($item) {
+            $product = Products::findOrFail($item->product_id);
+
+            // return the ordered quantity back to the product stock
+            $product->product_quantity += $item->quantity;
+            $product->save();
+
+            $order = $item->order;
+
+            $item->delete();
+
+            $order->total = $order->items()->sum('subtotal');
+            $order->save();
+        });
+
+        return redirect()->back();
+    }
 }
