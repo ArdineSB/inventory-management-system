@@ -38,4 +38,22 @@ class AdminController extends Controller
 
         return redirect()->back();
     }
+
+    public function updateCategory($id)
+    {
+        $category = Category::find($id);
+
+        return view('admin.update_category', compact('category'));
+    }
+
+    public function postUpdateCategory(Request $request, $id)
+    {
+        $category = Category::find($id);
+
+        $category->category_name = $request->category_name;
+
+        $category->save();
+
+        return redirect('/view_category');
+    }
 }

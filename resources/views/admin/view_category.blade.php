@@ -19,6 +19,7 @@
                     <td>{{ $category->id }}</td>
                     <td>{{ $category->category_name }}</td>
                     <td>
+                        <a href="{{ route('admin.update_category', $category->id) }}" class="btn btn-success">Update</a>
                         <a href="{{ route('admin.delete_category', $category->id) }}"
                            class="btn btn-danger"
                            onclick="return confirm('Are you sure?')">
