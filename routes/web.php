@@ -42,6 +42,8 @@ Route::group(['middleware' => 'admin'], function () {
     Route::post('add_product', [AdminController::class, 'post_add_product'])->name('admin.post_add_product');
 
     Route::get('view_product', [AdminController::class, 'viewProduct'])->name('admin.view_product');
+
+    Route::get('delete_product/{id}', [AdminController::class, 'delete_product'])->name('admin.delete_product');
 });
 
 Route::get('/dashboard', [UserController::class, 'Dashboard'])->middleware(['auth', 'verified'])->name('dashboard');

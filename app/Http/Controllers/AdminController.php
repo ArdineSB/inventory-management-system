@@ -148,4 +148,12 @@ class AdminController extends Controller
 
         return view('admin.view_product', compact('products'));
     }
+
+    public function delete_product($id)
+    {
+        $product = Products::findOrFail($id);
+        $product->delete();
+
+        return redirect()->back();
+    }
 }
