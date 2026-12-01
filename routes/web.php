@@ -9,9 +9,14 @@ Route::get('/', function () {
     return view('welcome');
 });
 
-Route::get('/test-admin', [AdminController::class, 'adminMainTest'])
-    ->middleware(['auth', 'verified', 'admin'])
-    ->name('test-admin');
+Route::group(['middleware' => 'admin'], function () {
+
+    Route::get('add_category', [AdminController::class, 'add_category'])
+        ->name('admin.add_category');
+
+    Route::post('add_category', [AdminController::class, 'post_add_category'])
+        ->name('admin.post_add_category');
+});
 
 Route::get('/dashboard', [UserController::class, 'Dashboard'])->middleware(['auth', 'verified'])->name('dashboard');
 
