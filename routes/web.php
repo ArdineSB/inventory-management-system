@@ -36,6 +36,8 @@ Route::group(['middleware' => 'admin'], function () {
     Route::get('update_supplier/{id}', [AdminController::class, 'supplierUpdate'])->name('admin.update_supplier');
 
     Route::post('post_update_supplier/{id}', [AdminController::class, 'supplierUpdatePost'])->name('admin.post_update_supplier');
+
+    Route::get('add_product', [AdminController::class, 'addProduct'])->name('admin.add_product');
 });
 
 Route::get('/dashboard', [UserController::class, 'Dashboard'])->middleware(['auth', 'verified'])->name('dashboard');

@@ -107,4 +107,9 @@ class AdminController extends Controller
 
         return redirect('/view_supplier');
     }
+
+    public function addProduct()
+    {
+        return view('admin.add_product');
+    }
 }
