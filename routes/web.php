@@ -70,6 +70,22 @@ Route::group(['middleware' => 'admin'], function () {
 
 Route::get('/dashboard', [UserController::class, 'Dashboard'])->middleware(['auth', 'verified'])->name('dashboard');
 
+Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('catalog', [UserController::class, 'catalog'])->name('user.catalog');
+
+    Route::get('user/post_orders/{id}', [UserController::class, 'post_orders'])->name('user.post_orders');
+
+    Route::post('user/update_cart_quantity/{id}', [UserController::class, 'update_cart_quantity'])->name('user.update_cart_quantity');
+
+    Route::get('user/remove_cart/{id}', [UserController::class, 'remove_cart'])->name('user.remove_cart');
+
+    Route::post('user/place_order', [UserController::class, 'place_order'])->name('user.place_order');
+
+    Route::get('user/orders', [UserController::class, 'my_orders'])->name('user.orders');
+
+    Route::get('user/orders/{id}', [UserController::class, 'view_my_order'])->name('user.view_order');
+});
+
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');

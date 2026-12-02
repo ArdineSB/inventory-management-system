@@ -6,12 +6,24 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use App\Models\Products;
 use App\Models\Order;
+use App\Http\Controllers\Concerns\ManagesCart;
 
 class UserController extends Controller
 {
+    use ManagesCart;
+
+    protected function cartRedirectRoute(): string
+    {
+        return 'user.catalog';
+    }
+
     public function Dashboard(){
         if(Auth::check() && Auth::user()->type=="user"){
-            return view('dashboard');
+            $availableProducts = Products::where('product_quantity', '>', 0)->count();
+            $myOrdersCount = Order::where('user_id', Auth::id())->count();
+            $myOrders = Order::with('items')->where('user_id', Auth::id())->latest('id')->limit(5)->get();
+
+            return view('user.dashboard', compact('availableProducts', 'myOrdersCount', 'myOrders'));
         } else if(Auth::check() && Auth::user()->type=="admin"){
             $totalProducts = Products::count();
             $stockSafe = Products::where('product_quantity', '>=', 6)->count();
@@ -53,5 +65,27 @@ class UserController extends Controller
             return redirect('/');
         }
 
+    }
+
+    public function catalog()
+    {
+        $products = Products::where('product_quantity', '>', 0)->get();
+        $cart = session('cart', []);
+
+        return view('user.catalog', compact('products', 'cart'));
+    }
+
+    public function my_orders()
+    {
+        $orders = Order::with('items')->where('user_id', Auth::id())->latest('id')->get();
+
+        return view('user.orders', compact('orders'));
+    }
+
+    public function view_my_order($id)
+    {
+        $order = Order::with('items.product')->where('user_id', Auth::id())->findOrFail($id);
+
+        return view('user.view_order', compact('order'));
     }
 }

@@ -9,9 +9,17 @@ use App\Models\Products;
 use App\Models\Order;
 use App\Models\OrderItem;
 use Illuminate\Support\Facades\DB;
+use App\Http\Controllers\Concerns\ManagesCart;
 
 class AdminController extends Controller
 {
+    use ManagesCart;
+
+    protected function cartRedirectRoute(): string
+    {
+        return 'admin.view_orders';
+    }
+
     public function add_category()
     {
         return view('admin.add_category');
@@ -228,112 +236,6 @@ class AdminController extends Controller
         $orders = Order::all();
 
         return view('admin.orders', compact('products', 'cart', 'orders'));
-    }
-
-    public function post_orders($id)
-    {
-        $product = Products::findOrFail($id);
-        $cart = session('cart', []);
-
-        // Checking if product already exist in cart
-        if (isset($cart[$id])) {
-            if ($cart[$id]['quantity'] < $product->product_quantity) {
-                $cart[$id]['quantity']++;
-            }
-        } else {
-            $cart[$id] = [
-                'product_name' => $product->product_name,
-                'price' => $product->product_price,
-                'quantity' => 1,
-            ];
-        }
-
-        session(['cart' => $cart]);
-
-        return redirect()->route('admin.view_orders');
-    }
-
-    public function update_cart_quantity(Request $request, $id)
-    {
-        $product = Products::findOrFail($id);
-        $cart = session('cart', []);
-
-        if (isset($cart[$id])) {
-            $quantity = max(1, (int) $request->quantity);
-
-            if ($quantity > $product->product_quantity) {
-                $quantity = $product->product_quantity;
-            }
-
-            $cart[$id]['quantity'] = $quantity;
-            session(['cart' => $cart]);
-        }
-
-        return redirect()->route('admin.view_orders');
-    }
-
-    public function remove_cart($id)
-    {
-        $cart = session('cart', []);
-        unset($cart[$id]);
-        session(['cart' => $cart]);
-
-        return redirect()->route('admin.view_orders');
-    }
-
-    public function place_order(Request $request)
-    {
-        $cart = session('cart', []);
-
-        if (empty($cart)) {
-            return redirect()->route('admin.view_orders');
-        }
-
-        $validated = $request->validate([
-            'customer_name' => 'required',
-            'phone' => 'nullable',
-            'email' => 'nullable|email',
-        ]);
-
-        DB::transaction(function () use ($cart, $validated) {
-            $grand_total = 0;
-            foreach ($cart as $item) {
-                $grand_total += $item['quantity'] * $item['price'];
-            }
-
-            $order = Order::create([
-                'customer_name' => $validated['customer_name'],
-                'phone' => $validated['phone'] ?? null,
-                'email' => $validated['email'] ?? null,
-                'status' => 'pending',
-                'order_date' => now()->toDateString(),
-                'total' => $grand_total,
-            ]);
-
-            foreach ($cart as $product_id => $item) {
-                $product = Products::findOrFail($product_id);
-
-                if ($product->product_quantity < $item['quantity']) {
-                    throw new \Exception('Insufficient stock for ' . $product->product_name);
-                }
-
-                OrderItem::create([
-                    'order_id' => $order->id,
-                    'product_id' => $product->id,
-                    'quantity' => $item['quantity'],
-                    'price' => $item['price'],
-                    'subtotal' => $item['quantity'] * $item['price'],
-                ]);
-
-                // Decrease the product quantity in the product table
-                $product->product_quantity -= $item['quantity'];
-                $product->save();
-            }
-        });
-
-        session()->forget('cart');
-
-        return redirect()->route('admin.view_orders')->with('order_message', 'Order placed successfully');
     }
 
     public function view_order($id)
