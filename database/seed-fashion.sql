@@ -30,13 +30,13 @@ INSERT INTO products (product_image, product_name, product_quantity, product_pri
   ('fth-sample.webp',      'Mystery Sample Box',               15,  70000, 'All Size', 'Aksesoris', 'Konveksi Katalis',   'Sample box isi 1 pcs acak dari koleksi lama — harga teman.', NOW(), NOW()),
   ('fth-chino.webp',       'Slim Fit Chino Pants',            10, 150000, '30/32',    'Celana',   'Garment Nusantara',  'Chino twill stretch, slim fit, cocok formal ke kasual.', NOW(), NOW());
 
-INSERT INTO orders (user_id, customer_name, phone, email, status, order_date, total, created_at, updated_at) VALUES
-  (NULL, 'Rina Kartika',   '0812-9999-0001', 'rina@mail.com',      'selesai', CURDATE() - INTERVAL 6 DAY, 570000, NOW(), NOW()),
-  (NULL, 'Bagas Pratama',  '0812-9999-0002', 'bagas@mail.com',     'selesai', CURDATE() - INTERVAL 5 DAY, 150000, NOW(), NOW()),
-  (NULL, 'Dewi Lestari',   '0812-9999-0003', 'dewi@mail.com',      'dikirim', CURDATE() - INTERVAL 3 DAY, 400000, NOW(), NOW()),
-  (NULL, 'Fajar Nugroho',  '0812-9999-0004', 'fajar@mail.com',     'selesai', CURDATE() - INTERVAL 2 DAY, 350000, NOW(), NOW()),
-  (NULL, 'Intan Permata',  '0812-9999-0005', 'intan@mail.com',     'pending', CURDATE() - INTERVAL 1 DAY, 870000, NOW(), NOW()),
-  (3,    'Test User',      '0899',           'testuser@gmail.com', 'pending', CURDATE(),                 385000, NOW(), NOW());
+INSERT INTO orders (user_id, customer_name, phone, email, address, status, order_date, total, created_at, updated_at) VALUES
+  (NULL, 'Rina Kartika',   '0812-9999-0001', 'rina@mail.com',  'Jl. Manyar Kertoarjo V No. 12, Surabaya 60115', 'selesai',   CURDATE() - INTERVAL 6 DAY, 570000, NOW(), NOW()),
+  (NULL, 'Bagas Pratama',  '0812-9999-0002', 'bagas@mail.com', 'Jl. Darmo Permai Selatan III No. 8, Surabaya 60189', 'selesai', CURDATE() - INTERVAL 5 DAY, 150000, NOW(), NOW()),
+  (NULL, 'Dewi Lestari',   '0812-9999-0003', 'dewi@mail.com',  'Jl. Raya Darmo No. 45, Surabaya 60164', 'dikirim',  CURDATE() - INTERVAL 3 DAY, 400000, NOW(), NOW()),
+  (NULL, 'Fajar Nugroho',  '0812-9999-0004', 'fajar@mail.com', 'Jl. Klampis Jaya No. 21, Surabaya 60117', 'disiapkan', CURDATE() - INTERVAL 2 DAY, 350000, NOW(), NOW()),
+  (NULL, 'Intan Permata',  '0812-9999-0005', 'intan@mail.com', 'Jl. Pucang Anom Timur No. 5, Surabaya 60283', 'pending',  CURDATE() - INTERVAL 1 DAY, 870000, NOW(), NOW()),
+  (3,    'Test User',      '0899',           'testuser@gmail.com', 'Jl. Teknik Kimia No. 9, Kampus ITS Sukolilo, Surabaya 60111', 'pending', CURDATE(), 385000, NOW(), NOW());
 
 INSERT INTO order_items (order_id, product_id, quantity, price, subtotal, created_at, updated_at) VALUES
   (1, 1, 2, 250000, 500000, NOW(), NOW()),

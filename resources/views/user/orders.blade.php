@@ -24,9 +24,7 @@
                         <td class="py-3 text-slate-500">{{ $order->order_date->translatedFormat('d M Y') }}</td>
                         <td class="py-3 text-slate-500">{{ $order->items->sum('quantity') }} item</td>
                         <td class="py-3">
-                            <span class="rounded-full px-2 py-0.5 text-[10px] font-bold {{ $order->status === 'pending' ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700' }}">
-                                {{ $order->status }}
-                            </span>
+                            <x-status_badge :status="$order->status"/>
                         </td>
                         <td class="py-3 text-right font-bold text-slate-900">Rp{{ number_format($order->total, 0, ',', '.') }}</td>
                         <td class="py-3 text-right">

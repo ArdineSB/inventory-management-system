@@ -41,9 +41,7 @@
                             <span class="text-xs font-bold text-slate-900">Order #{{ $order->id }}</span>
                             <span class="text-[11px] text-slate-500 ml-2">{{ $order->order_date->translatedFormat('d M Y') }} · {{ $order->items->sum('quantity') }} item</span>
                         </div>
-                        <span class="rounded-full px-2 py-0.5 text-[10px] font-bold {{ $order->status === 'pending' ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700' }}">
-                            {{ $order->status }}
-                        </span>
+                        <x-status_badge :status="$order->status"/>
                         <span class="text-xs font-bold text-slate-900">Rp{{ number_format($order->total, 0, ',', '.') }}</span>
                     </a>
                 @endforeach

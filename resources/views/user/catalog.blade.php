@@ -126,6 +126,12 @@
                         <input type="email" id="email" name="email" value="{{ auth()->user()->email }}"
                                class="w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500">
                     </div>
+                    <div>
+                        <label for="address" class="block text-[11px] font-semibold text-slate-600 mb-1">Alamat Pengiriman</label>
+                        <textarea id="address" name="address" rows="2" required
+                                  placeholder="Jalan, nomor rumah, kota, kode pos"
+                                  class="w-full rounded-lg border-slate-200 text-sm placeholder-slate-400 focus:border-blue-500 focus:ring-blue-500"></textarea>
+                    </div>
                     <button type="submit"
                             class="w-full rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm py-2.5">
                         Place Order →

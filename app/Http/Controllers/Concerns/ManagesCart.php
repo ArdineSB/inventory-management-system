@@ -79,6 +79,7 @@ trait ManagesCart
             'customer_name' => 'required',
             'phone' => 'nullable',
             'email' => 'nullable|email',
+            'address' => 'nullable',
         ]);
 
         DB::transaction(function () use ($cart, $validated) {
@@ -92,6 +93,7 @@ trait ManagesCart
                 'customer_name' => $validated['customer_name'],
                 'phone' => $validated['phone'] ?? null,
                 'email' => $validated['email'] ?? null,
+                'address' => $validated['address'] ?? null,
                 'status' => 'pending',
                 'order_date' => now()->toDateString(),
                 'total' => $grand_total,

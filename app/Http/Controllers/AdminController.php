@@ -309,4 +309,60 @@ class AdminController extends Controller
 
         return redirect()->back();
     }
+
+    /**
+     * Memproses pesanan: pending -> disiapkan -> dikirim -> selesai.
+     * Hanya boleh maju satu langkah sesuai alur gudang.
+     */
+    public function update_status(Request $request, $id)
+    {
+        $order = Order::findOrFail($id);
+
+        $validated = $request->validate([
+            'status' => 'required|in:disiapkan,dikirim,selesai',
+        ]);
+
+        $nextStep = [
+            'pending' => 'disiapkan',
+            'disiapkan' => 'dikirim',
+            'dikirim' => 'selesai',
+        ];
+
+        if (($nextStep[$order->status] ?? null) !== $validated['status']) {
+            return redirect()->back()->with('status_error', 'Status tidak bisa langsung lompat ke "' . $validated['status'] . '".');
+        }
+
+        $order->status = $validated['status'];
+        $order->save();
+
+        return redirect()->back()->with('status_message', 'Status order #' . $order->id . ' kini "' . $validated['status'] . '".');
+    }
+
+    /**
+     * Membatalkan pesanan dan mengembalikan seluruh stok item ke gudang
+     * dalam satu transaksi database.
+     */
+    public function cancel_order($id)
+    {
+        $order = Order::with('items')->findOrFail($id);
+
+        if (in_array($order->status, ['dibatalkan', 'selesai'])) {
+            return redirect()->back()->with('status_error', 'Order yang sudah selesai atau dibatalkan tidak bisa diproses lagi.');
+        }
+
+        DB::transaction(function () use ($order) {
+            foreach ($order->items as $item) {
+                $product = Products::findOrFail($item->product_id);
+
+                // kembalikan stok item yang dibatalkan
+                $product->product_quantity += $item->quantity;
+                $product->save();
+            }
+
+            $order->status = 'dibatalkan';
+            $order->save();
+        });
+
+        return redirect()->back()->with('status_message', 'Order #' . $order->id . ' dibatalkan. Stok item sudah dikembalikan ke gudang.');
+    }
 }

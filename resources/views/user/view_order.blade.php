@@ -27,12 +27,14 @@
                     <dt class="text-slate-500">Email</dt>
                     <dd class="text-slate-900">{{ $order->email ?? '—' }}</dd>
                 </div>
-                <div class="flex justify-between gap-4">
+                <div class="flex flex-col gap-1">
+                    <dt class="text-slate-500">Alamat Kirim</dt>
+                    <dd class="text-slate-900">{{ $order->address ?? '—' }}</dd>
+                </div>
+                <div class="flex justify-between gap-4 items-center">
                     <dt class="text-slate-500">Status</dt>
                     <dd>
-                        <span class="rounded-full px-2 py-0.5 text-[10px] font-bold {{ $order->status === 'pending' ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700' }}">
-                            {{ $order->status }}
-                        </span>
+                        <x-status_badge :status="$order->status"/>
                     </dd>
                 </div>
             </dl>
@@ -42,11 +44,50 @@
             </a>
         </div>
 
-        <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-4">
-            <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <x-icon name="package" class="w-4 h-4 text-slate-400"/>
-                Item Pesanan
-            </h2>
+        <div class="lg:col-span-2 space-y-4">
+            {{-- Status timeline --}}
+            <div class="bg-white rounded-2xl border border-slate-200 p-4">
+                <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <x-icon name="truck" class="w-4 h-4 text-slate-400"/>
+                    Status Pesanan
+                </h2>
+                @if ($order->status === 'dibatalkan')
+                    <div class="mt-3 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700 font-semibold">
+                        Pesanan ini dibatalkan. Stok sudah dikembalikan ke gudang.
+                    </div>
+                @else
+                    @php
+                        $flow = ['pending' => 'Pending', 'disiapkan' => 'Disiapkan', 'dikirim' => 'Dikirim', 'selesai' => 'Selesai'];
+                        $currentIdx = array_search($order->status, array_keys($flow));
+                    @endphp
+                    <div class="mt-4 flex items-start">
+                        @foreach ($flow as $key => $label)
+                            @php $idx = array_search($key, array_keys($flow)); $done = $idx <= $currentIdx; @endphp
+                            <div class="flex items-start @if (! $loop->last) flex-1 @endif">
+                                <div class="flex flex-col items-center">
+                                    <span class="w-8 h-8 rounded-full grid place-items-center {{ $done ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-400' }}">
+                                        @if ($done)
+                                            <x-icon name="check" class="w-4 h-4"/>
+                                        @else
+                                            <span class="text-[11px] font-bold">{{ $idx + 1 }}</span>
+                                        @endif
+                                    </span>
+                                    <span class="mt-1.5 text-[10px] font-semibold {{ $done ? 'text-slate-900' : 'text-slate-400' }}">{{ $label }}</span>
+                                </div>
+                                @if (! $loop->last)
+                                    <div class="flex-1 h-0.5 mx-2 mb-5 {{ $idx < $currentIdx ? 'bg-blue-600' : 'bg-slate-200' }}"></div>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 p-4">
+                <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <x-icon name="package" class="w-4 h-4 text-slate-400"/>
+                    Item Pesanan
+                </h2>
             <table class="w-full mt-3 text-sm">
                 <thead>
                     <tr class="text-left text-[10px] uppercase tracking-wide text-slate-500 border-b border-slate-100">
