@@ -5,8 +5,9 @@
 
 @section('content')
     @if (session('order_message'))
-        <div class="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
-            ✅ {{ session('order_message') }}
+        <div class="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700 flex items-center gap-2">
+            <x-icon name="check" class="w-4 h-4"/>
+            {{ session('order_message') }}
         </div>
     @endif
 
@@ -16,7 +17,7 @@
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
                 @foreach ($products as $product)
                     <a href="{{ route('admin.post_orders', $product->id) }}"
-                       class="group bg-white rounded-xl border border-slate-200 overflow-hidden hover:border-indigo-400 hover:shadow-md transition">
+                       class="group bg-white rounded-xl border border-slate-200 overflow-hidden hover:border-blue-400 hover:shadow-md transition">
                         <div class="relative h-28 bg-slate-200 grid place-items-center overflow-hidden">
                             @if ($product->product_image)
                                 <img src="{{ asset('db_image/' . $product->product_image) }}" alt="{{ $product->product_name }}"
@@ -32,7 +33,7 @@
                         <div class="p-3">
                             <div class="text-sm font-semibold text-slate-900 truncate">{{ $product->product_name }}</div>
                             <div class="text-xs text-slate-500">{{ $product->category_name }}</div>
-                            <div class="mt-1 text-sm font-bold text-indigo-600">Rp{{ number_format($product->product_price, 0, ',', '.') }}</div>
+                            <div class="mt-1 text-sm font-bold text-blue-600">Rp{{ number_format($product->product_price, 0, ',', '.') }}</div>
                         </div>
                     </a>
                 @endforeach
@@ -42,8 +43,11 @@
         {{-- Order summary --}}
         <div class="bg-white rounded-xl border border-slate-200 p-4 self-start">
             <div class="flex items-center justify-between">
-                <h2 class="font-bold text-slate-900">🧾 Order Summary</h2>
-                <span class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-600">
+                <h2 class="font-bold text-slate-900 flex items-center gap-2">
+                    <x-icon name="receipt" class="w-4 h-4 text-slate-400"/>
+                    Order Summary
+                </h2>
+                <span class="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-blue-600">
                     {{ count($cart) }} item
                 </span>
             </div>
@@ -77,7 +81,7 @@
                                     <button type="button" onclick="this.form.quantity.stepUp()"
                                             class="w-6 h-6 rounded-md bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-200">+</button>
                                     <button type="submit"
-                                            class="ml-1 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold px-2.5 py-1">Update</button>
+                                            class="ml-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold px-2.5 py-1">Update</button>
                                 </form>
                                 <span class="text-sm font-bold text-slate-900">Rp{{ number_format($total_price, 0, ',', '.') }}</span>
                             </div>
@@ -87,21 +91,21 @@
 
                 <div class="flex items-center justify-between border-t border-slate-200 pt-3 mt-1">
                     <span class="font-bold text-slate-900">Total Balance</span>
-                    <span class="font-bold text-indigo-600 text-lg">Rp{{ number_format($grand_total, 0, ',', '.') }}</span>
+                    <span class="font-bold text-blue-600 text-lg">Rp{{ number_format($grand_total, 0, ',', '.') }}</span>
                 </div>
 
                 <form action="{{ route('admin.place_order') }}" method="POST" class="mt-4 space-y-2">
                     @csrf
                     <input type="text" name="customer_name" placeholder="Nama customer" required
-                           class="w-full rounded-lg border-slate-200 text-sm placeholder-slate-400 focus:border-indigo-500 focus:ring-indigo-500">
+                           class="w-full rounded-lg border-slate-200 text-sm placeholder-slate-400 focus:border-blue-500 focus:ring-blue-500">
                     <div class="flex gap-2">
                         <input type="text" name="phone" placeholder="No. HP"
-                               class="w-1/2 rounded-lg border-slate-200 text-sm placeholder-slate-400 focus:border-indigo-500 focus:ring-indigo-500">
+                               class="w-1/2 rounded-lg border-slate-200 text-sm placeholder-slate-400 focus:border-blue-500 focus:ring-blue-500">
                         <input type="email" name="email" placeholder="Email"
-                               class="w-1/2 rounded-lg border-slate-200 text-sm placeholder-slate-400 focus:border-indigo-500 focus:ring-indigo-500">
+                               class="w-1/2 rounded-lg border-slate-200 text-sm placeholder-slate-400 focus:border-blue-500 focus:ring-blue-500">
                     </div>
                     <button type="submit"
-                            class="w-full rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm py-2.5">
+                            class="w-full rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm py-2.5">
                         Place Order →
                     </button>
                 </form>
@@ -129,7 +133,7 @@
                 <tbody class="divide-y divide-slate-100">
                     @foreach ($orders as $order)
                         <tr class="hover:bg-slate-50">
-                            <td class="px-4 py-3 font-bold text-indigo-600">#{{ $order->id }}</td>
+                            <td class="px-4 py-3 font-bold text-blue-600">#{{ $order->id }}</td>
                             <td class="px-4 py-3 text-slate-900">{{ $order->customer_name }}</td>
                             <td class="px-4 py-3 text-slate-500">{{ $order->phone }}</td>
                             <td class="px-4 py-3 text-slate-500">{{ $order->email }}</td>
