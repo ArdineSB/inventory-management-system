@@ -23,6 +23,23 @@
 @endsection
 
 @section('content')
+    {{-- Quick actions --}}
+    <div class="flex flex-wrap items-center gap-2.5 mb-4">
+        <span class="text-[11px] font-bold uppercase tracking-widest text-slate-400">Aksi cepat</span>
+        <a href="{{ route('admin.view_orders') }}"
+           class="flex items-center gap-1.5 rounded-full bg-white border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:border-blue-300 hover:text-blue-600 transition">
+            <x-icon name="receipt" class="w-3.5 h-3.5"/> Buat Pesanan
+        </a>
+        <a href="{{ route('admin.add_product') }}"
+           class="flex items-center gap-1.5 rounded-full bg-white border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:border-blue-300 hover:text-blue-600 transition">
+            <x-icon name="plus" class="w-3.5 h-3.5"/> Tambah Produk
+        </a>
+        <a href="{{ route('admin.view_product') }}"
+           class="flex items-center gap-1.5 rounded-full bg-white border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:border-blue-300 hover:text-blue-600 transition">
+            <x-icon name="package" class="w-3.5 h-3.5"/> Kelola Stok
+        </a>
+    </div>
+
     @php
         $statusColors = [
             'pending' => 'bg-blue-100 text-blue-700',
@@ -118,7 +135,7 @@
                             <x-icon name="doc" class="w-4 h-4 shrink-0 {{ $order->id === $latestOrder->id ? 'text-blue-600' : 'text-slate-400' }}"/>
                             <div class="min-w-0 flex-1">
                                 <div class="text-xs font-bold text-slate-900">#{{ $order->id }} · {{ $order->customer_name }}</div>
-                                <div class="text-[11px] text-slate-500">{{ $order->order_date->translatedFormat('d M Y') }}</div>
+                                <div class="text-[11px] text-slate-500">{{ $order->order_date->translatedFormat('d M Y') }} · Rp{{ number_format($order->total, 0, ',', '.') }}</div>
                             </div>
                             <span class="rounded-full px-2 py-0.5 text-[10px] font-bold {{ $statusColors[$order->status] ?? 'bg-slate-100 text-slate-600' }}">
                                 {{ $statusLabel[$order->status] ?? $order->status }}
@@ -149,9 +166,20 @@
                    class="mt-3 inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
                     Detail <x-icon name="arrow-right" class="w-3.5 h-3.5"/>
                 </a>
-                <div class="mt-3 rounded-2xl bg-slate-50 border border-slate-100 py-8 grid place-items-center">
-                    <x-icon name="package" class="w-16 h-16 text-slate-400" />
-                    <div class="mt-2 text-sm font-bold text-slate-900">Rp{{ number_format($latestOrder->total, 0, ',', '.') }}</div>
+                <div class="mt-3 rounded-2xl bg-slate-50 border border-slate-100 p-4">
+                    <div class="flex items-center justify-center gap-3 flex-wrap">
+                        @foreach ($latestOrder->items->take(3) as $item)
+                            <div class="w-24 h-24 rounded-xl overflow-hidden bg-slate-200 border border-slate-200">
+                                @if ($item->product->product_image)
+                                    <img src="{{ asset('db_image/' . $item->product->product_image) }}" alt="{{ $item->product->product_name }}"
+                                         class="w-full h-full object-cover">
+                                @else
+                                    <x-icon name="package" class="w-8 h-8 text-slate-400 m-8"/>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                    <div class="mt-3 text-center text-sm font-bold text-slate-900">Rp{{ number_format($latestOrder->total, 0, ',', '.') }}</div>
                 </div>
                 <div class="mt-3 rounded-full bg-blue-50 text-blue-700 text-[10px] font-bold px-2.5 py-1 inline-block">
                     {{ $latestOrder->items->sum('quantity') }} item
@@ -227,14 +255,15 @@
         </div>
         <div class="mt-4 flex items-end gap-3 h-40">
             @foreach ($dailySales as $date => $total)
+                @php $isToday = $date === now()->toDateString(); @endphp
                 <div class="flex-1 flex flex-col items-center justify-end h-full">
                     <span class="text-[10px] font-semibold {{ $total > 0 ? 'text-slate-700' : 'text-slate-300' }}">
                         {{ $total > 0 ? number_format($total / 1000, 0, ',', '.') . 'k' : '—' }}
                     </span>
-                    <div class="w-full max-w-12 rounded-t-lg {{ $total > 0 ? 'bg-blue-600' : 'bg-slate-200' }}"
+                    <div class="w-full max-w-12 rounded-t-lg {{ $total == 0 ? 'bg-slate-200' : ($isToday ? 'bg-blue-700' : 'bg-blue-400') }}"
                          style="height: {{ max(2, (int) round($total / $maxDaily * 100)) }}%"
                          title="{{ \Carbon\Carbon::parse($date)->translatedFormat('l, d M') }} — Rp{{ number_format($total, 0, ',', '.') }}"></div>
-                    <span class="mt-2 text-[10px] text-slate-500">{{ \Carbon\Carbon::parse($date)->translatedFormat('D') }}</span>
+                    <span class="mt-2 text-[10px] {{ $isToday ? 'text-blue-700 font-bold' : 'text-slate-500' }}">{{ \Carbon\Carbon::parse($date)->translatedFormat('D') }}</span>
                 </div>
             @endforeach
         </div>
@@ -263,7 +292,14 @@
                     @forelse ($allOrders as $order)
                         <tr class="hover:bg-slate-50">
                             <td class="py-2.5 font-bold text-blue-600">#{{ $order->id }}</td>
-                            <td class="py-2.5 text-slate-900">{{ $order->customer_name }}</td>
+                            <td class="py-2.5">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-7 h-7 rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold grid place-items-center shrink-0">
+                                        {{ strtoupper(mb_substr($order->customer_name, 0, 2)) }}
+                                    </span>
+                                    <span class="text-slate-900">{{ $order->customer_name }}</span>
+                                </div>
+                            </td>
                             <td class="py-2.5 text-slate-500">{{ $order->order_date->translatedFormat('d M Y') }}</td>
                             <td class="py-2.5">
                                 <span class="rounded-full px-2 py-0.5 text-[10px] font-bold {{ $statusColors[$order->status] ?? 'bg-slate-100 text-slate-600' }}">
@@ -298,8 +334,13 @@
             <div class="mt-3 divide-y divide-slate-100">
                 @forelse ($alertProducts as $product)
                     <div class="py-3 flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-500 grid place-items-center shrink-0">
-                            <x-icon name="package" class="w-5 h-5"/>
+                        <div class="w-10 h-10 rounded-xl overflow-hidden bg-slate-100 shrink-0 grid place-items-center">
+                            @if ($product->product_image)
+                                <img src="{{ asset('db_image/' . $product->product_image) }}" alt="{{ $product->product_name }}"
+                                     class="w-full h-full object-cover">
+                            @else
+                                <x-icon name="package" class="w-5 h-5 text-slate-400"/>
+                            @endif
                         </div>
                         <div class="min-w-0 flex-1">
                             <div class="text-xs font-bold text-slate-900">{{ $product->product_name }}</div>
