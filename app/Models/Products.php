@@ -14,6 +14,7 @@ class Products extends Model
         'product_name',
         'product_quantity',
         'product_price',
+        'size',
         'category_name',
         'supplier_name',
         'product_description',

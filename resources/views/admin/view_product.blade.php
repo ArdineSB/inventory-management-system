@@ -38,7 +38,12 @@
                                         @endif
                                     </div>
                                     <div class="min-w-0">
-                                        <div class="font-semibold text-slate-900 truncate">{{ $product->product_name }}</div>
+                                        <div class="font-semibold text-slate-900 truncate">
+                                            {{ $product->product_name }}
+                                            @if ($product->size)
+                                                <span class="ml-1 text-[10px] font-bold text-slate-500 bg-slate-100 rounded px-1.5 py-0.5">{{ $product->size }}</span>
+                                            @endif
+                                        </div>
                                         @if ($product->product_description)
                                             <div class="text-[11px] text-slate-500 truncate max-w-48">{{ $product->product_description }}</div>
                                         @endif

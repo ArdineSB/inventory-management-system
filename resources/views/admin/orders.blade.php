@@ -32,7 +32,12 @@
                         </div>
                         <div class="p-3">
                             <div class="text-sm font-semibold text-slate-900 truncate">{{ $product->product_name }}</div>
-                            <div class="text-xs text-slate-500">{{ $product->category_name }}</div>
+                            <div class="text-xs text-slate-500">
+                                {{ $product->category_name }}
+                                @if ($product->size)
+                                    <span class="mx-1">·</span> {{ $product->size }}
+                                @endif
+                            </div>
                             <div class="mt-1 text-sm font-bold text-blue-600">Rp{{ number_format($product->product_price, 0, ',', '.') }}</div>
                         </div>
                     </a>

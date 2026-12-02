@@ -43,6 +43,11 @@
                            class="w-full rounded-lg border-slate-200 text-sm placeholder-slate-400 focus:border-blue-500 focus:ring-blue-500">
                 </div>
                 <div>
+                    <label for="size" class="block text-xs font-semibold text-slate-700 mb-1.5">Ukuran (Size)</label>
+                    <input type="text" id="size" name="size" placeholder="cth: M / XL / All Size"
+                           class="w-full rounded-lg border-slate-200 text-sm placeholder-slate-400 focus:border-blue-500 focus:ring-blue-500">
+                </div>
+                <div>
                     <label for="category_name" class="block text-xs font-semibold text-slate-700 mb-1.5">Category</label>
                     <select id="category_name" name="category_name"
                             class="w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500">

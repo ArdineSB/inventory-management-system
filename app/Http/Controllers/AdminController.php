@@ -161,6 +161,7 @@ class AdminController extends Controller
         $product->product_description = $request->product_description;
         $product->product_quantity = $request->product_quantity;
         $product->product_price = $request->product_price;
+        $product->size = $request->size;
         $product->category_name = $request->category_name;
         $product->supplier_name = $request->supplier_name;
 
@@ -210,6 +211,7 @@ class AdminController extends Controller
         $product->product_description = $request->product_description;
         $product->product_quantity = $request->product_quantity;
         $product->product_price = $request->product_price;
+        $product->size = $request->size;
         $product->category_name = $request->category_name;
         $product->supplier_name = $request->supplier_name;
 
