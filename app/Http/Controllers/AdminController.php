@@ -86,6 +86,30 @@ class AdminController extends Controller
         return view('admin.view_supplier', compact('suppliers'));
     }
 
+    public function export_orders()
+    {
+        $orders = Order::with('items')->latest('id')->get();
+
+        return response()->streamDownload(function () use ($orders) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF"); // BOM agar Excel Windows membaca UTF-8
+            fputcsv($out, ['Order ID', 'Customer', 'Phone', 'Email', 'Status', 'Order Date', 'Total Items', 'Total (Rp)']);
+            foreach ($orders as $order) {
+                fputcsv($out, [
+                    $order->id,
+                    $order->customer_name,
+                    $order->phone,
+                    $order->email,
+                    $order->status,
+                    $order->order_date->format('Y-m-d'),
+                    $order->items->sum('quantity'),
+                    $order->total,
+                ]);
+            }
+            fclose($out);
+        }, 'orders-' . now()->format('Y-m-d') . '.csv');
+    }
+
     public function deleteSupplier($id)
     {
         $spl_supplier = Supplier::findOrFail($id);

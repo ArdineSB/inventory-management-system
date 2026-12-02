@@ -14,11 +14,11 @@
             <x-icon name="calendar" class="w-4 h-4 text-slate-400"/>
             {{ now()->translatedFormat('d M Y') }}
         </div>
-        <button onclick="window.print()"
-                class="flex items-center gap-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 h-9">
+        <a href="{{ route('admin.export_orders') }}"
+           class="flex items-center gap-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 h-9">
             <x-icon name="download" class="w-4 h-4"/>
             Export
-        </button>
+        </a>
     </div>
 @endsection
 
@@ -216,6 +216,27 @@
             @else
                 <p class="mt-6 text-sm text-slate-400">Belum ada status untuk ditampilkan.</p>
             @endif
+        </div>
+    </div>
+
+    {{-- Sales chart --}}
+    <div class="mt-4 bg-white rounded-2xl border border-slate-200 p-4">
+        <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-slate-900">Penjualan 7 Hari Terakhir</h3>
+            <span class="text-[11px] text-slate-500">Tertinggi: Rp{{ number_format($maxDaily, 0, ',', '.') }}</span>
+        </div>
+        <div class="mt-4 flex items-end gap-3 h-40">
+            @foreach ($dailySales as $date => $total)
+                <div class="flex-1 flex flex-col items-center justify-end h-full">
+                    <span class="text-[10px] font-semibold {{ $total > 0 ? 'text-slate-700' : 'text-slate-300' }}">
+                        {{ $total > 0 ? number_format($total / 1000, 0, ',', '.') . 'k' : '—' }}
+                    </span>
+                    <div class="w-full max-w-12 rounded-t-lg {{ $total > 0 ? 'bg-blue-600' : 'bg-slate-200' }}"
+                         style="height: {{ max(2, (int) round($total / $maxDaily * 100)) }}%"
+                         title="{{ \Carbon\Carbon::parse($date)->translatedFormat('l, d M') }} — Rp{{ number_format($total, 0, ',', '.') }}"></div>
+                    <span class="mt-2 text-[10px] text-slate-500">{{ \Carbon\Carbon::parse($date)->translatedFormat('D') }}</span>
+                </div>
+            @endforeach
         </div>
     </div>
 
