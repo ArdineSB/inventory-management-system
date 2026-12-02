@@ -4,9 +4,25 @@ use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\AdminController;
+use App\Models\Products;
+use App\Models\Category;
+use App\Models\Supplier;
+use App\Models\Order;
 
 Route::get('/', function () {
-    return view('welcome');
+    $featured = Products::where('product_quantity', '>', 0)->orderBy('id')->limit(6)->get();
+    $categories = Category::all();
+    $categoryCounts = Products::selectRaw('category_name, COUNT(*) as total')
+        ->groupBy('category_name')
+        ->pluck('total', 'category_name');
+    $stats = [
+        'products' => Products::count(),
+        'categories' => Category::count(),
+        'suppliers' => Supplier::count(),
+        'orders' => Order::count(),
+    ];
+
+    return view('welcome', compact('featured', 'categories', 'categoryCounts', 'stats'));
 });
 
 Route::group(['middleware' => 'admin'], function () {
