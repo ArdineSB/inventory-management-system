@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Products — IMS Admin</title>
+    <link rel="preload" as="style" href="http://127.0.0.1:8000/build/assets/app-Bu0WOJiy.css" /><link rel="stylesheet" href="http://127.0.0.1:8000/build/assets/app-Bu0WOJiy.css" /><script id="browser-logger-active">
+(function() {
+    const ENDPOINT = 'http://127.0.0.1:8000/_boost/browser-logs';
+    const logQueue = [];
+    let flushTimeout = null;
+    const captureTypes = ["error","warning","info","log","debug","table"];
+
+    console.log('🔍 Browser logger active (MCP server detected). Posting to: ' + ENDPOINT);
+
+    // Store original console methods
+    const originalConsole = {
+        log: console.log,
+        debug: console.debug,
+        info: console.info,
+        error: console.error,
+        warn: console.warn,
+        table: console.table
+    };
+
+    // Walk own enumerable keys so JSON.stringify cannot auto-invoke a proxy fake toJSON (e.g. Livewire's `$wire`) and fire a real request.
+    function toSafeValue(value, seen) {
+        if (value === null || typeof value !== 'object') {
+            return value;
+        }
+        if (value instanceof Error) {
+            return { name: value.name, message: value.message, stack: value.stack };
+        }
+        // Date has no own enumerable keys, so the walk below would collapse it to {}.
+        if (value instanceof Date) {
+            return value.toISOString();
+        }
+        if (seen.has(value)) {
+            return '[Circular]';
+        }
+        seen.add(value);
+        if (Array.isArray(value)) {
+            return value.map((item) => toSafeValue(item, seen));
+        }
+        const plain = {};
+        for (const key of Object.keys(value)) {
+            if (key === 'toJSON') continue;
+            try {
+                plain[key] = toSafeValue(value[key], seen);
+            } catch (e) {
+                plain[key] = '[Unreadable]';
+            }
+        }
+        return plain;
+    }
+
+    // Helper to safely stringify values
+    function safeStringify(obj) {
+        return JSON.stringify(toSafeValue(obj, new WeakSet()));
+    }
+
+    // Normalize log type for consistency (e.g., 'warn' to 'warning')
+    function normalizeType(type) {
+        return type === 'warn' ? 'warning' : type;
+    }
+
+    // Determine if a log type should be captured based on configured levels
+    function shouldCapture(type) {
+        return captureTypes.includes(normalizeType(type));
+    }
+
+    // Batch and send logs
+    function flushLogs() {
+        if (logQueue.length === 0) return;
+
+        const batch = logQueue.splice(0, logQueue.length);
+
+        fetch(ENDPOINT, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify({ logs: batch })
+        }).catch(err => {
+            // Silently fail to avoid infinite loops
+            originalConsole.error('Failed to send logs:', err);
+        });
+    }
+
+    // Debounced flush (100ms)
+    function scheduleFlush() {
+        if (flushTimeout) clearTimeout(flushTimeout);
+        flushTimeout = setTimeout(flushLogs, 100);
+    }
+
+    // Intercept console methods
+    ['log', 'debug', 'info', 'error', 'warn', 'table'].forEach(method => {
+        console[method] = function(...args) {
+            // Call original method
+            originalConsole[method].apply(console, args);
+
+            // Capture log data
+            try {
+                if (!shouldCapture(method)) {
+                    return;
+                }
+
+                logQueue.push({
+                    type: method,
+                    timestamp: new Date().toISOString(),
+                    data: args.map(arg => {
+                        try {
+                            return typeof arg === 'object' ? JSON.parse(safeStringify(arg)) : arg;
+                        } catch (e) {
+                            return String(arg);
+                        }
+                    }),
+                    url: window.location.href,
+                    userAgent: navigator.userAgent
+                });
+
+                scheduleFlush();
+            } catch (e) {
+                // Fail silently
+            }
+        };
+    });
+
+    // Global error handlers for uncaught errors
+    const originalOnError = window.onerror;
+    window.onerror = function boostErrorHandler(errorMsg, url, lineNumber, colNumber, error) {
+        try {
+            if (shouldCapture('error')) {
+                logQueue.push({
+                    type: 'uncaught_error',
+                    timestamp: new Date().toISOString(),
+                    data: [{
+                        message: errorMsg,
+                        filename: url,
+                        lineno: lineNumber,
+                        colno: colNumber,
+                        error: error ? {
+                            name: error.name,
+                            message: error.message,
+                            stack: error.stack
+                        } : null
+                    }],
+                    url: window.location.href,
+                    userAgent: navigator.userAgent
+                });
+
+                scheduleFlush();
+            }
+
+        } catch (e) {
+            // Fail silently
+        }
+
+        // Call original handler if it exists
+        if (originalOnError && typeof originalOnError === 'function') {
+            return originalOnError(errorMsg, url, lineNumber, colNumber, error);
+        }
+
+        // Let the error continue to propagate
+        return false;
+    }
+    window.addEventListener('error', (event) => {
+        try {
+            if (!shouldCapture('error')) {
+                return false;
+            }
+
+            logQueue.push({
+                type: 'window_error',
+                timestamp: new Date().toISOString(),
+                data: [{
+                    message: event.message,
+                    filename: event.filename,
+                    lineno: event.lineno,
+                    colno: event.colno,
+                    error: event.error ? {
+                        name: event.error.name,
+                        message: event.error.message,
+                        stack: event.error.stack
+                    } : null
+                }],
+                url: window.location.href,
+                userAgent: navigator.userAgent
+            });
+
+            scheduleFlush();
+        } catch (e) {
+            // Fail silently
+        }
+
+        // Let the error continue to propagate
+        return false;
+    });
+    window.addEventListener('unhandledrejection', (event) => {
+        try {
+            if (!shouldCapture('error')) {
+                return false;
+            }
+
+            logQueue.push({
+                type: 'error',
+                timestamp: new Date().toISOString(),
+                data: [{
+                    message: 'Unhandled Promise Rejection',
+                    reason: toSafeValue(event.reason, new WeakSet())
+                }],
+                url: window.location.href,
+                userAgent: navigator.userAgent
+            });
+
+            scheduleFlush();
+        } catch (e) {
+            // Fail silently
+        }
+
+        // Let the rejection continue to propagate
+        return false;
+    });
+
+    // Flush on page unload
+    window.addEventListener('beforeunload', () => {
+        if (logQueue.length > 0) {
+            navigator.sendBeacon(ENDPOINT, JSON.stringify({ logs: logQueue }));
+        }
+    });
+})();
+</script>
+</head>
+<body class="bg-slate-100 font-sans antialiased">
+<div class="flex min-h-screen">
+    <aside class="w-16 shrink-0 bg-white border-r border-slate-200 flex flex-col items-center py-5 sticky top-0 h-screen">
+        <div class="w-9 h-9 rounded-xl bg-blue-600 grid place-items-center mb-4">
+            <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 3l9 4.5v9L12 21l-9-4.5v-9L12 3Z"/><path d="M3 7.5 12 12l9-4.5"/><path d="M12 12v9"/>
+</svg>
+        </div>
+        <nav class="flex flex-col gap-1">
+            <a href="http://127.0.0.1:8000/dashboard"
+               class="w-10 h-10 rounded-lg grid place-items-center text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+               title="Dashboard">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20.5h13V9.5"/>
+</svg>
+            </a>
+            <a href="http://127.0.0.1:8000/orders"
+               class="w-10 h-10 rounded-lg grid place-items-center text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+               title="Orders">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M5 3h14v16.6l-.5.4-2.7-1.8-2.7 1.8-2.7-1.8-2.7 1.8-2.7-1.8L5 19.6V3Z"/><path d="M9 8h6"/><path d="M9 12h6"/>
+</svg>
+            </a>
+            <a href="http://127.0.0.1:8000/view_product"
+               class="w-10 h-10 rounded-lg grid place-items-center bg-blue-50 text-blue-600"
+               title="Products">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 3l9 4.5v9L12 21l-9-4.5v-9L12 3Z"/><path d="M3 7.5 12 12l9-4.5"/><path d="M12 12v9"/>
+</svg>
+            </a>
+            <a href="http://127.0.0.1:8000/view_category"
+               class="w-10 h-10 rounded-lg grid place-items-center text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+               title="Categories">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3 3h10l8 8-10 10-8-8V3Z"/><path d="M7.5 7.5h.01"/>
+</svg>
+            </a>
+            <a href="http://127.0.0.1:8000/view_supplier"
+               class="w-10 h-10 rounded-lg grid place-items-center text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+               title="Suppliers">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M1 6h13v11H1z"/><path d="M14 9h5l3 3.5V17h-3"/><circle cx="6.5" cy="19.5" r="2"/><circle cx="17.5" cy="19.5" r="2"/>
+</svg>
+            </a>
+        </nav>
+        <div class="mt-auto flex flex-col items-center gap-3">
+            <form method="POST" action="http://127.0.0.1:8000/logout">
+                <input type="hidden" name="_token" value="mo7S4qS83siGrupARtJctBO0bYkpZTVuktCtruUO" autocomplete="off">                <button type="submit" class="w-10 h-10 rounded-lg grid place-items-center text-slate-400 hover:bg-slate-100 hover:text-red-500" title="Logout">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 3v8"/><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/>
+</svg>
+                </button>
+            </form>
+            <div class="w-8 h-8 rounded-full bg-blue-200 text-blue-900 font-bold text-sm grid place-items-center" title="Test Admin">
+                T
+            </div>
+        </div>
+    </aside>
+
+    <main class="flex-1 min-w-0">
+        <header class="px-8 pt-6 pb-2 flex items-center justify-between gap-4">
+            <div>
+                <h1 class="text-xl font-bold text-slate-900">Products</h1>
+                <p class="text-sm text-slate-500 mt-0.5">8 produk terdaftar</p>
+            </div>
+            <div class="flex items-center gap-3">
+                            </div>
+        </header>
+
+        <div class="px-8 py-6">
+                <div class="bg-white rounded-2xl border border-slate-200 p-4">
+        <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-900">Products</h2>
+            <a href="http://127.0.0.1:8000/add_product"
+               class="flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-2">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 5v14"/><path d="M5 12h14"/>
+</svg>
+                Tambah
+            </a>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full mt-3 text-sm min-w-[720px]">
+                <thead>
+                    <tr class="text-left text-[10px] uppercase tracking-wide text-slate-500 border-b border-slate-100">
+                        <th class="py-2 font-semibold">Produk</th>
+                        <th class="py-2 font-semibold">Kategori · Supplier</th>
+                        <th class="py-2 font-semibold">Stok</th>
+                        <th class="py-2 font-semibold text-right">Harga</th>
+                        <th class="py-2 font-semibold text-right">Action</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-11 h-11 rounded-xl bg-slate-100 overflow-hidden shrink-0 grid place-items-center">
+                                                                                    <img src="http://127.0.0.1:8000/db_image/fth-malenia.webp" alt="&quot;Malenia&quot; Black Tshirt"
+                                                 class="w-full h-full object-cover">
+                                                                            </div>
+                                    <div class="min-w-0">
+                                        <div class="font-semibold text-slate-900 truncate">
+                                            &quot;Malenia&quot; Black Tshirt
+                                                                                            <span class="ml-1 text-[10px] font-bold text-slate-500 bg-slate-100 rounded px-1.5 py-0.5">M</span>
+                                                                                    </div>
+                                                                                    <div class="text-[11px] text-slate-500 truncate max-w-48">Katun combed 24s, sablon plastisol full front, potongan boxy.</div>
+                                                                            </div>
+                                </div>
+                            </td>
+                            <td class="py-3 text-slate-500">Kaos · Konveksi Katalis</td>
+                            <td class="py-3">
+                                                                    <span class="rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-[10px] font-bold">12</span>
+                                                            </td>
+                            <td class="py-3 text-right font-bold text-slate-900">Rp250.000</td>
+                            <td class="py-3">
+                                <div class="flex justify-end gap-2">
+                                    <a href="http://127.0.0.1:8000/update_product/1"
+                                       class="inline-grid place-items-center w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100" title="Update">
+                                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
+</svg>
+                                    </a>
+                                    <a href="http://127.0.0.1:8000/delete_product/1"
+                                       onclick="return confirm('Hapus product &quot;Malenia&quot; Black Tshirt?')"
+                                       class="inline-grid place-items-center w-8 h-8 rounded-lg bg-red-50 text-red-600 hover:bg-red-100" title="Delete">
+                                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/>
+</svg>
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-11 h-11 rounded-xl bg-slate-100 overflow-hidden shrink-0 grid place-items-center">
+                                                                                    <img src="http://127.0.0.1:8000/db_image/fth-tracktop.webp" alt="&quot;Judgement Chain&quot; Tracktop Jacket"
+                                                 class="w-full h-full object-cover">
+                                                                            </div>
+                                    <div class="min-w-0">
+                                        <div class="font-semibold text-slate-900 truncate">
+                                            &quot;Judgement Chain&quot; Tracktop Jacket
+                                                                                            <span class="ml-1 text-[10px] font-bold text-slate-500 bg-slate-100 rounded px-1.5 py-0.5">L</span>
+                                                                                    </div>
+                                                                                    <div class="text-[11px] text-slate-500 truncate max-w-48">Tracktop tang zip penuh, bahan taslan, detail chain embroidery.</div>
+                                                                            </div>
+                                </div>
+                            </td>
+                            <td class="py-3 text-slate-500">Jaket · Distro Eightynine</td>
+                            <td class="py-3">
+                                                                    <span class="rounded-full bg-amber-100 text-amber-700 px-2 py-0.5 text-[10px] font-bold">sisa 5</span>
+                                                            </td>
+                            <td class="py-3 text-right font-bold text-slate-900">Rp585.000</td>
+                            <td class="py-3">
+                                <div class="flex justify-end gap-2">
+                                    <a href="http://127.0.0.1:8000/update_product/2"
+                                       class="inline-grid place-items-center w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100" title="Update">
+                                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
+</svg>
+                                    </a>
+                                    <a href="http://127.0.0.1:8000/delete_product/2"
+                                       onclick="return confirm('Hapus product &quot;Judgement Chain&quot; Tracktop Jacket?')"
+                                       class="inline-grid place-items-center w-8 h-8 rounded-lg bg-red-50 text-red-600 hover:bg-red-100" title="Delete">
+                                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/>
+</svg>
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-11 h-11 rounded-xl bg-slate-100 overflow-hidden shrink-0 grid place-items-center">
+                                                                                    <img src="http://127.0.0.1:8000/db_image/fth-totoro.webp" alt="&quot;Totoro&quot; Knitwear"
+                                                 class="w-full h-full object-cover">
+                                                                            </div>
+                                    <div class="min-w-0">
+                                        <div class="font-semibold text-slate-900 truncate">
+                                            &quot;Totoro&quot; Knitwear
+                                                                                            <span class="ml-1 text-[10px] font-bold text-slate-500 bg-slate-100 rounded px-1.5 py-0.5">All Size</span>
+                                                                                    </div>
+                                                                                    <div class="text-[11px] text-slate-500 truncate max-w-48">Knitwear rajut premium, motif jacquard, hangat buat daily.</div>
+                                                                            </div>
+                                </div>
+                            </td>
+                            <td class="py-3 text-slate-500">Knitwear · Garment Nusantara</td>
+                            <td class="py-3">
+                                                                    <span class="rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-[10px] font-bold">6</span>
+                                                            </td>
+                            <td class="py-3 text-right font-bold text-slate-900">Rp385.000</td>
+                            <td class="py-3">
+                                <div class="flex justify-end gap-2">
+                                    <a href="http://127.0.0.1:8000/update_product/3"
+                                       class="inline-grid place-items-center w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100" title="Update">
+                                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
+</svg>
+                                    </a>
+                                    <a href="http://127.0.0.1:8000/delete_product/3"
+                                       onclick="return confirm('Hapus product &quot;Totoro&quot; Knitwear?')"
+                                       class="inline-grid place-items-center w-8 h-8 rounded-lg bg-red-50 text-red-600 hover:bg-red-100" title="Delete">
+                                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/>
+</svg>
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-11 h-11 rounded-xl bg-slate-100 overflow-hidden shrink-0 grid place-items-center">
+                                                                                    <img src="http://127.0.0.1:8000/db_image/fth-halfzip.webp" alt="&quot;Blade of Miquella&quot; Halfzip Jacket"
+                                                 class="w-full h-full object-cover">
+                                                                            </div>
+                                    <div class="min-w-0">
+                                        <div class="font-semibold text-slate-900 truncate">
+                                            &quot;Blade of Miquella&quot; Halfzip Jacket
+                                                                                            <span class="ml-1 text-[10px] font-bold text-slate-500 bg-slate-100 rounded px-1.5 py-0.5">XL</span>
+                                                                                    </div>
+                                                                                    <div class="text-[11px] text-slate-500 truncate max-w-48">Halfzip fleece, fit relaxed, bordir dada, kantong samping.</div>
+                                                                            </div>
+                                </div>
+                            </td>
+                            <td class="py-3 text-slate-500">Jaket · Distro Eightynine</td>
+                            <td class="py-3">
+                                                                    <span class="rounded-full bg-amber-100 text-amber-700 px-2 py-0.5 text-[10px] font-bold">sisa 4</span>
+                                                            </td>
+                            <td class="py-3 text-right font-bold text-slate-900">Rp485.000</td>
+                            <td class="py-3">
+                                <div class="flex justify-end gap-2">
+                                    <a href="http://127.0.0.1:8000/update_product/4"
+                                       class="inline-grid place-items-center w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100" title="Update">
+                                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
+</svg>
+                                    </a>
+                                    <a href="http://127.0.0.1:8000/delete_product/4"
+                                       onclick="return confirm('Hapus product &quot;Blade of Miquella&quot; Halfzip Jacket?')"
+                                       class="inline-grid place-items-center w-8 h-8 rounded-lg bg-red-50 text-red-600 hover:bg-red-100" title="Delete">
+                                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/>
+</svg>
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-11 h-11 rounded-xl bg-slate-100 overflow-hidden shrink-0 grid place-items-center">
+                                                                                    <img src="http://127.0.0.1:8000/db_image/fth-deathnote.webp" alt="&quot;Death Note&quot; Denim Jacket"
+                                                 class="w-full h-full object-cover">
+                                                                            </div>
+                                    <div class="min-w-0">
+                                        <div class="font-semibold text-slate-900 truncate">
+                                            &quot;Death Note&quot; Denim Jacket
+                                                                                            <span class="ml-1 text-[10px] font-bold text-slate-500 bg-slate-100 rounded px-1.5 py-0.5">M</span>
+                                                                                    </div>
+                                                                                    <div class="text-[11px] text-slate-500 truncate max-w-48">Denim wash 12oz, print back, kancing depan, relaxed fit.</div>
+                                                                            </div>
+                                </div>
+                            </td>
+                            <td class="py-3 text-slate-500">Jaket · Distro Eightynine</td>
+                            <td class="py-3">
+                                                                    <span class="rounded-full bg-amber-100 text-amber-700 px-2 py-0.5 text-[10px] font-bold">sisa 2</span>
+                                                            </td>
+                            <td class="py-3 text-right font-bold text-slate-900">Rp485.000</td>
+                            <td class="py-3">
+                                <div class="flex justify-end gap-2">
+                                    <a href="http://127.0.0.1:8000/update_product/5"
+                                       class="inline-grid place-items-center w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100" title="Update">
+                                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
+</svg>
+                                    </a>
+                                    <a href="http://127.0.0.1:8000/delete_product/5"
+                                       onclick="return confirm('Hapus product &quot;Death Note&quot; Denim Jacket?')"
+                                       class="inline-grid place-items-center w-8 h-8 rounded-lg bg-red-50 text-red-600 hover:bg-red-100" title="Delete">
+                                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/>
+</svg>
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-11 h-11 rounded-xl bg-slate-100 overflow-hidden shrink-0 grid place-items-center">
+                                                                                    <img src="http://127.0.0.1:8000/db_image/fth-lightjacket.webp" alt="Lightweight Jacket Black Pockable"
+                                                 class="w-full h-full object-cover">
+                                                                            </div>
+                                    <div class="min-w-0">
+                                        <div class="font-semibold text-slate-900 truncate">
+                                            Lightweight Jacket Black Pockable
+                                                                                            <span class="ml-1 text-[10px] font-bold text-slate-500 bg-slate-100 rounded px-1.5 py-0.5">All Size</span>
+                                                                                    </div>
+                                                                                    <div class="text-[11px] text-slate-500 truncate max-w-48">Jaket parasut super ringan, dilipat jadi pouch, water-repellent.</div>
+                                                                            </div>
+                                </div>
+                            </td>
+                            <td class="py-3 text-slate-500">Jaket · Distro Eightynine</td>
+                            <td class="py-3">
+                                                                    <span class="rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-[10px] font-bold">7</span>
+                                                            </td>
+                            <td class="py-3 text-right font-bold text-slate-900">Rp350.000</td>
+                            <td class="py-3">
+                                <div class="flex justify-end gap-2">
+                                    <a href="http://127.0.0.1:8000/update_product/6"
+                                       class="inline-grid place-items-center w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100" title="Update">
+                                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
+</svg>
+                                    </a>
+                                    <a href="http://127.0.0.1:8000/delete_product/6"
+                                       onclick="return confirm('Hapus product Lightweight Jacket Black Pockable?')"
+                                       class="inline-grid place-items-center w-8 h-8 rounded-lg bg-red-50 text-red-600 hover:bg-red-100" title="Delete">
+                                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/>
+</svg>
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-11 h-11 rounded-xl bg-slate-100 overflow-hidden shrink-0 grid place-items-center">
+                                                                                    <img src="http://127.0.0.1:8000/db_image/fth-sample.webp" alt="Mystery Sample Box"
+                                                 class="w-full h-full object-cover">
+                                                                            </div>
+                                    <div class="min-w-0">
+                                        <div class="font-semibold text-slate-900 truncate">
+                                            Mystery Sample Box
+                                                                                            <span class="ml-1 text-[10px] font-bold text-slate-500 bg-slate-100 rounded px-1.5 py-0.5">All Size</span>
+                                                                                    </div>
+                                                                                    <div class="text-[11px] text-slate-500 truncate max-w-48">Sample box isi 1 pcs acak dari koleksi lama ÔÇö harga teman.</div>
+                                                                            </div>
+                                </div>
+                            </td>
+                            <td class="py-3 text-slate-500">Aksesoris · Konveksi Katalis</td>
+                            <td class="py-3">
+                                                                    <span class="rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-[10px] font-bold">15</span>
+                                                            </td>
+                            <td class="py-3 text-right font-bold text-slate-900">Rp70.000</td>
+                            <td class="py-3">
+                                <div class="flex justify-end gap-2">
+                                    <a href="http://127.0.0.1:8000/update_product/7"
+                                       class="inline-grid place-items-center w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100" title="Update">
+                                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
+</svg>
+                                    </a>
+                                    <a href="http://127.0.0.1:8000/delete_product/7"
+                                       onclick="return confirm('Hapus product Mystery Sample Box?')"
+                                       class="inline-grid place-items-center w-8 h-8 rounded-lg bg-red-50 text-red-600 hover:bg-red-100" title="Delete">
+                                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/>
+</svg>
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-11 h-11 rounded-xl bg-slate-100 overflow-hidden shrink-0 grid place-items-center">
+                                                                                    <img src="http://127.0.0.1:8000/db_image/fth-chino.webp" alt="Slim Fit Chino Pants"
+                                                 class="w-full h-full object-cover">
+                                                                            </div>
+                                    <div class="min-w-0">
+                                        <div class="font-semibold text-slate-900 truncate">
+                                            Slim Fit Chino Pants
+                                                                                            <span class="ml-1 text-[10px] font-bold text-slate-500 bg-slate-100 rounded px-1.5 py-0.5">30/32</span>
+                                                                                    </div>
+                                                                                    <div class="text-[11px] text-slate-500 truncate max-w-48">Chino twill stretch, slim fit, cocok formal ke kasual.</div>
+                                                                            </div>
+                                </div>
+                            </td>
+                            <td class="py-3 text-slate-500">Celana · Garment Nusantara</td>
+                            <td class="py-3">
+                                                                    <span class="rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-[10px] font-bold">10</span>
+                                                            </td>
+                            <td class="py-3 text-right font-bold text-slate-900">Rp150.000</td>
+                            <td class="py-3">
+                                <div class="flex justify-end gap-2">
+                                    <a href="http://127.0.0.1:8000/update_product/8"
+                                       class="inline-grid place-items-center w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100" title="Update">
+                                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
+</svg>
+                                    </a>
+                                    <a href="http://127.0.0.1:8000/delete_product/8"
+                                       onclick="return confirm('Hapus product Slim Fit Chino Pants?')"
+                                       class="inline-grid place-items-center w-8 h-8 rounded-lg bg-red-50 text-red-600 hover:bg-red-100" title="Delete">
+                                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/>
+</svg>
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                                    </tbody>
+            </table>
+        </div>
+    </div>
+        </div>
+    </main>
+</div>
+</body>
+</html>

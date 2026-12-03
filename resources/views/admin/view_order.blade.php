@@ -98,6 +98,37 @@
                 <p class="mt-3 text-xs text-red-600">Stok item order ini sudah dikembalikan ke gudang.</p>
             @endif
         </div>
+
+        {{-- Pembayaran --}}
+        <div class="bg-white rounded-2xl border border-slate-200 p-4">
+            <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <x-icon name="receipt" class="w-4 h-4 text-slate-400"/>
+                Pembayaran
+            </h2>
+            <div class="mt-3 space-y-2 text-sm">
+                <div class="flex justify-between gap-4">
+                    <span class="text-slate-500">Metode</span>
+                    <span class="font-semibold text-slate-900">{{ ['transfer' => 'Transfer Bank', 'cod' => 'COD (Bayar di Tempat)'][$order->payment_method] ?? '—' }}</span>
+                </div>
+                <div class="flex justify-between gap-4 items-center">
+                    <span class="text-slate-500">Status Bayar</span>
+                    @if ($order->payment_status === 'dibayar')
+                        <span class="rounded-full bg-emerald-100 text-emerald-700 px-2.5 py-1 text-[10px] font-bold">Sudah Dibayar</span>
+                    @else
+                        <span class="rounded-full bg-amber-100 text-amber-700 px-2.5 py-1 text-[10px] font-bold">Belum Bayar</span>
+                    @endif
+                </div>
+            </div>
+            @if ($order->payment_method && $order->payment_status !== 'dibayar' && $order->status !== 'dibatalkan')
+                <form action="{{ route('admin.mark_paid', $order->id) }}" method="POST" class="mt-3">
+                    @csrf
+                    <button type="submit"
+                            class="w-full rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2.5">
+                        Tandai Sudah Dibayar
+                    </button>
+                </form>
+            @endif
+        </div>
         </div>
 
         {{-- Items --}}

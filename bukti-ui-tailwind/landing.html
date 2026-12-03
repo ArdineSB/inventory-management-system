@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lokalwear — Gaya Lokal, Kualitas Distro</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,500&display=swap" rel="stylesheet">
+    <link rel="preload" as="style" href="http://127.0.0.1:8000/build/assets/app-Bu0WOJiy.css" /><link rel="stylesheet" href="http://127.0.0.1:8000/build/assets/app-Bu0WOJiy.css" />    <style>
+        .font-display { font-family: 'Fraunces', Georgia, serif; }
+    </style>
+<script id="browser-logger-active">
+(function() {
+    const ENDPOINT = 'http://127.0.0.1:8000/_boost/browser-logs';
+    const logQueue = [];
+    let flushTimeout = null;
+    const captureTypes = ["error","warning","info","log","debug","table"];
+
+    console.log('🔍 Browser logger active (MCP server detected). Posting to: ' + ENDPOINT);
+
+    // Store original console methods
+    const originalConsole = {
+        log: console.log,
+        debug: console.debug,
+        info: console.info,
+        error: console.error,
+        warn: console.warn,
+        table: console.table
+    };
+
+    // Walk own enumerable keys so JSON.stringify cannot auto-invoke a proxy fake toJSON (e.g. Livewire's `$wire`) and fire a real request.
+    function toSafeValue(value, seen) {
+        if (value === null || typeof value !== 'object') {
+            return value;
+        }
+        if (value instanceof Error) {
+            return { name: value.name, message: value.message, stack: value.stack };
+        }
+        // Date has no own enumerable keys, so the walk below would collapse it to {}.
+        if (value instanceof Date) {
+            return value.toISOString();
+        }
+        if (seen.has(value)) {
+            return '[Circular]';
+        }
+        seen.add(value);
+        if (Array.isArray(value)) {
+            return value.map((item) => toSafeValue(item, seen));
+        }
+        const plain = {};
+        for (const key of Object.keys(value)) {
+            if (key === 'toJSON') continue;
+            try {
+                plain[key] = toSafeValue(value[key], seen);
+            } catch (e) {
+                plain[key] = '[Unreadable]';
+            }
+        }
+        return plain;
+    }
+
+    // Helper to safely stringify values
+    function safeStringify(obj) {
+        return JSON.stringify(toSafeValue(obj, new WeakSet()));
+    }
+
+    // Normalize log type for consistency (e.g., 'warn' to 'warning')
+    function normalizeType(type) {
+        return type === 'warn' ? 'warning' : type;
+    }
+
+    // Determine if a log type should be captured based on configured levels
+    function shouldCapture(type) {
+        return captureTypes.includes(normalizeType(type));
+    }
+
+    // Batch and send logs
+    function flushLogs() {
+        if (logQueue.length === 0) return;
+
+        const batch = logQueue.splice(0, logQueue.length);
+
+        fetch(ENDPOINT, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify({ logs: batch })
+        }).catch(err => {
+            // Silently fail to avoid infinite loops
+            originalConsole.error('Failed to send logs:', err);
+        });
+    }
+
+    // Debounced flush (100ms)
+    function scheduleFlush() {
+        if (flushTimeout) clearTimeout(flushTimeout);
+        flushTimeout = setTimeout(flushLogs, 100);
+    }
+
+    // Intercept console methods
+    ['log', 'debug', 'info', 'error', 'warn', 'table'].forEach(method => {
+        console[method] = function(...args) {
+            // Call original method
+            originalConsole[method].apply(console, args);
+
+            // Capture log data
+            try {
+                if (!shouldCapture(method)) {
+                    return;
+                }
+
+                logQueue.push({
+                    type: method,
+                    timestamp: new Date().toISOString(),
+                    data: args.map(arg => {
+                        try {
+                            return typeof arg === 'object' ? JSON.parse(safeStringify(arg)) : arg;
+                        } catch (e) {
+                            return String(arg);
+                        }
+                    }),
+                    url: window.location.href,
+                    userAgent: navigator.userAgent
+                });
+
+                scheduleFlush();
+            } catch (e) {
+                // Fail silently
+            }
+        };
+    });
+
+    // Global error handlers for uncaught errors
+    const originalOnError = window.onerror;
+    window.onerror = function boostErrorHandler(errorMsg, url, lineNumber, colNumber, error) {
+        try {
+            if (shouldCapture('error')) {
+                logQueue.push({
+                    type: 'uncaught_error',
+                    timestamp: new Date().toISOString(),
+                    data: [{
+                        message: errorMsg,
+                        filename: url,
+                        lineno: lineNumber,
+                        colno: colNumber,
+                        error: error ? {
+                            name: error.name,
+                            message: error.message,
+                            stack: error.stack
+                        } : null
+                    }],
+                    url: window.location.href,
+                    userAgent: navigator.userAgent
+                });
+
+                scheduleFlush();
+            }
+
+        } catch (e) {
+            // Fail silently
+        }
+
+        // Call original handler if it exists
+        if (originalOnError && typeof originalOnError === 'function') {
+            return originalOnError(errorMsg, url, lineNumber, colNumber, error);
+        }
+
+        // Let the error continue to propagate
+        return false;
+    }
+    window.addEventListener('error', (event) => {
+        try {
+            if (!shouldCapture('error')) {
+                return false;
+            }
+
+            logQueue.push({
+                type: 'window_error',
+                timestamp: new Date().toISOString(),
+                data: [{
+                    message: event.message,
+                    filename: event.filename,
+                    lineno: event.lineno,
+                    colno: event.colno,
+                    error: event.error ? {
+                        name: event.error.name,
+                        message: event.error.message,
+                        stack: event.error.stack
+                    } : null
+                }],
+                url: window.location.href,
+                userAgent: navigator.userAgent
+            });
+
+            scheduleFlush();
+        } catch (e) {
+            // Fail silently
+        }
+
+        // Let the error continue to propagate
+        return false;
+    });
+    window.addEventListener('unhandledrejection', (event) => {
+        try {
+            if (!shouldCapture('error')) {
+                return false;
+            }
+
+            logQueue.push({
+                type: 'error',
+                timestamp: new Date().toISOString(),
+                data: [{
+                    message: 'Unhandled Promise Rejection',
+                    reason: toSafeValue(event.reason, new WeakSet())
+                }],
+                url: window.location.href,
+                userAgent: navigator.userAgent
+            });
+
+            scheduleFlush();
+        } catch (e) {
+            // Fail silently
+        }
+
+        // Let the rejection continue to propagate
+        return false;
+    });
+
+    // Flush on page unload
+    window.addEventListener('beforeunload', () => {
+        if (logQueue.length > 0) {
+            navigator.sendBeacon(ENDPOINT, JSON.stringify({ logs: logQueue }));
+        }
+    });
+})();
+</script>
+</head>
+<body class="bg-[#FAF9F6] text-stone-900 font-sans antialiased">
+
+
+<header class="sticky top-0 z-50 bg-[#FAF9F6]/90 backdrop-blur border-b border-stone-200/70">
+    <div class="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
+        <a href="http://127.0.0.1:8000" class="flex items-center gap-2">
+            <span class="w-8 h-8 rounded-lg bg-blue-600 grid place-items-center">
+                <svg class="w-4.5 h-4.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 3l9 4.5v9L12 21l-9-4.5v-9L12 3Z"/><path d="M3 7.5 12 12l9-4.5"/><path d="M12 12v9"/>
+</svg>
+            </span>
+            <span class="font-display font-bold text-lg tracking-tight">Lokalwear</span>
+        </a>
+        <nav class="hidden md:flex items-center gap-8 text-sm font-medium text-stone-600">
+            <a href="#koleksi" class="hover:text-stone-900 transition">Koleksi</a>
+            <a href="#kategori" class="hover:text-stone-900 transition">Kategori</a>
+            <a href="#cara-belanja" class="hover:text-stone-900 transition">Cara Belanja</a>
+            <a href="#testimoni" class="hover:text-stone-900 transition">Testimoni</a>
+        </nav>
+        <div class="flex items-center gap-3">
+            <a href="http://127.0.0.1:8000/login" class="text-sm font-semibold text-stone-700 hover:text-stone-900 px-3 py-2 transition">Masuk</a>
+            <a href="http://127.0.0.1:8000/register" class="text-sm font-semibold bg-stone-900 text-white rounded-full px-5 py-2.5 hover:bg-stone-700 transition">Daftar</a>
+        </div>
+    </div>
+</header>
+
+
+<section class="max-w-6xl mx-auto px-6 pt-16 pb-20 grid lg:grid-cols-2 gap-14 items-center">
+    <div>
+        <span class="inline-flex items-center gap-2 rounded-full border border-stone-300 bg-white px-4 py-1.5 text-xs font-semibold text-stone-600">
+            <span class="w-2 h-2 rounded-full bg-blue-600"></span>
+            Koleksi lokal, langsung dari gudang
+        </span>
+        <h1 class="font-display text-5xl sm:text-6xl font-bold leading-[1.05] tracking-tight mt-6">
+            Gaya lokal,<br>
+            <em class="text-blue-600">kualitas distro.</em>
+        </h1>
+        <p class="mt-6 text-lg text-stone-600 leading-relaxed max-w-md">
+            Kaos, kemeja, jaket, sampai celana — stok yang kamu lihat selalu tersedia, karena persediaan kami kelola real-time dari gudang sendiri.
+        </p>
+        <div class="mt-8 flex items-center gap-4">
+            <a href="http://127.0.0.1:8000/catalog" class="rounded-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-7 py-3.5 transition">
+                Mulai Belanja →
+            </a>
+            <a href="#kategori" class="rounded-full border border-stone-300 bg-white text-sm font-semibold text-stone-700 px-7 py-3.5 hover:border-stone-400 transition">
+                Lihat Kategori
+            </a>
+        </div>
+        <div class="mt-10 flex items-center gap-8 text-sm">
+            <div><span class="font-display text-3xl font-bold">9+</span><span class="block text-stone-500 text-xs mt-1">Produk siap kirim</span></div>
+            <div class="w-px h-10 bg-stone-300"></div>
+            <div><span class="font-display text-3xl font-bold">5</span><span class="block text-stone-500 text-xs mt-1">Kategori koleksi</span></div>
+            <div class="w-px h-10 bg-stone-300"></div>
+            <div><span class="font-display text-3xl font-bold">6+</span><span class="block text-stone-500 text-xs mt-1">Pesanan diproses</span></div>
+        </div>
+    </div>
+    <div class="relative">
+        <div class="absolute -top-6 -left-6 w-48 h-48 rounded-full bg-amber-100 blur-2xl opacity-70"></div>
+        <div class="absolute -bottom-8 -right-6 w-56 h-56 rounded-full bg-blue-100 blur-2xl opacity-70"></div>
+        <div class="relative grid grid-cols-2 gap-5 rotate-1">
+                                                            <div class=" bg-white rounded-3xl border border-stone-200/80 p-4 shadow-sm hover:shadow-md transition">
+                        <div class="rounded-2xl overflow-hidden bg-stone-100 aspect-square">
+                                                            <img src="http://127.0.0.1:8000/db_image/kaos-senja.png" alt="Kaos Oversize &quot;Senja&quot;" class="w-full h-full object-cover">
+                                                    </div>
+                        <div class="mt-3 text-sm font-semibold truncate">Kaos Oversize &quot;Senja&quot;</div>
+                        <div class="text-xs text-stone-500">Kaos · All Size</div>
+                        <div class="mt-1 text-sm font-bold text-blue-600">Rp89.000</div>
+                    </div>
+                                                                <div class="translate-y-8 bg-white rounded-3xl border border-stone-200/80 p-4 shadow-sm hover:shadow-md transition">
+                        <div class="rounded-2xl overflow-hidden bg-stone-100 aspect-square">
+                                                            <img src="http://127.0.0.1:8000/db_image/kemeja-linen.png" alt="Kemeja Linen Putih" class="w-full h-full object-cover">
+                                                    </div>
+                        <div class="mt-3 text-sm font-semibold truncate">Kemeja Linen Putih</div>
+                        <div class="text-xs text-stone-500">Kemeja · L</div>
+                        <div class="mt-1 text-sm font-bold text-blue-600">Rp199.000</div>
+                    </div>
+                                                                <div class=" bg-white rounded-3xl border border-stone-200/80 p-4 shadow-sm hover:shadow-md transition">
+                        <div class="rounded-2xl overflow-hidden bg-stone-100 aspect-square">
+                                                            <img src="http://127.0.0.1:8000/db_image/kaos-basic.png" alt="Kaos Basic Monochrome" class="w-full h-full object-cover">
+                                                    </div>
+                        <div class="mt-3 text-sm font-semibold truncate">Kaos Basic Monochrome</div>
+                        <div class="text-xs text-stone-500">Kaos · S/M/L/XL</div>
+                        <div class="mt-1 text-sm font-bold text-blue-600">Rp65.000</div>
+                    </div>
+                                                                <div class="translate-y-8 bg-white rounded-3xl border border-stone-200/80 p-4 shadow-sm hover:shadow-md transition">
+                        <div class="rounded-2xl overflow-hidden bg-stone-100 aspect-square">
+                                                            <img src="http://127.0.0.1:8000/db_image/jaket-bomber.png" alt="Jaket Bomber &quot;Ranger&quot;" class="w-full h-full object-cover">
+                                                    </div>
+                        <div class="mt-3 text-sm font-semibold truncate">Jaket Bomber &quot;Ranger&quot;</div>
+                        <div class="text-xs text-stone-500">Jaket · XL</div>
+                        <div class="mt-1 text-sm font-bold text-blue-600">Rp329.000</div>
+                    </div>
+                                    </div>
+    </div>
+</section>
+
+
+<section id="kategori" class="bg-white border-y border-stone-200/70 py-20">
+    <div class="max-w-6xl mx-auto px-6">
+        <div class="text-center max-w-xl mx-auto">
+            <span class="text-xs font-bold uppercase tracking-widest text-blue-600">Kategori</span>
+            <h2 class="font-display text-4xl font-bold mt-2">Lengkap untuk setiap gaya</h2>
+            <p class="text-stone-600 mt-3">Dari kaos harian sampai jaket statement — semua dikelola stoknya di satu sistem.</p>
+        </div>
+        <div class="mt-12 grid grid-cols-2 md:grid-cols-5 gap-5">
+                            <div class="group bg-[#FAF9F6] rounded-3xl border border-stone-200/80 p-6 text-center hover:border-blue-300 hover:-translate-y-1 transition">
+                    <div class="w-14 h-14 mx-auto rounded-2xl bg-blue-50 text-blue-600 grid place-items-center">
+                        <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 3l9 4.5v9L12 21l-9-4.5v-9L12 3Z"/><path d="M3 7.5 12 12l9-4.5"/><path d="M12 12v9"/>
+</svg>
+                    </div>
+                    <div class="font-semibold mt-4">Kaos</div>
+                    <div class="text-xs text-stone-500 mt-1">2 produk tersedia</div>
+                </div>
+                            <div class="group bg-[#FAF9F6] rounded-3xl border border-stone-200/80 p-6 text-center hover:border-blue-300 hover:-translate-y-1 transition">
+                    <div class="w-14 h-14 mx-auto rounded-2xl bg-blue-50 text-blue-600 grid place-items-center">
+                        <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M6 3h9l4 4v14H6V3Z"/><path d="M9 8.5h6"/><path d="M9 12.5h6"/>
+</svg>
+                    </div>
+                    <div class="font-semibold mt-4">Kemeja</div>
+                    <div class="text-xs text-stone-500 mt-1">2 produk tersedia</div>
+                </div>
+                            <div class="group bg-[#FAF9F6] rounded-3xl border border-stone-200/80 p-6 text-center hover:border-blue-300 hover:-translate-y-1 transition">
+                    <div class="w-14 h-14 mx-auto rounded-2xl bg-blue-50 text-blue-600 grid place-items-center">
+                        <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 3l9 4.5v9L12 21l-9-4.5v-9L12 3Z"/><path d="M3 7.5 12 12l9-4.5"/><path d="M12 12v9"/>
+</svg>
+                    </div>
+                    <div class="font-semibold mt-4">Jaket</div>
+                    <div class="text-xs text-stone-500 mt-1">2 produk tersedia</div>
+                </div>
+                            <div class="group bg-[#FAF9F6] rounded-3xl border border-stone-200/80 p-6 text-center hover:border-blue-300 hover:-translate-y-1 transition">
+                    <div class="w-14 h-14 mx-auto rounded-2xl bg-blue-50 text-blue-600 grid place-items-center">
+                        <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3 3h10l8 8-10 10-8-8V3Z"/><path d="M7.5 7.5h.01"/>
+</svg>
+                    </div>
+                    <div class="font-semibold mt-4">Celana</div>
+                    <div class="text-xs text-stone-500 mt-1">2 produk tersedia</div>
+                </div>
+                            <div class="group bg-[#FAF9F6] rounded-3xl border border-stone-200/80 p-6 text-center hover:border-blue-300 hover:-translate-y-1 transition">
+                    <div class="w-14 h-14 mx-auto rounded-2xl bg-blue-50 text-blue-600 grid place-items-center">
+                        <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="9"/><path d="M5.6 5.6 18.4 18.4"/>
+</svg>
+                    </div>
+                    <div class="font-semibold mt-4">Aksesoris</div>
+                    <div class="text-xs text-stone-500 mt-1">1 produk tersedia</div>
+                </div>
+                    </div>
+    </div>
+</section>
+
+
+<section id="koleksi" class="max-w-6xl mx-auto px-6 py-20">
+    <div class="flex items-end justify-between gap-6">
+        <div>
+            <span class="text-xs font-bold uppercase tracking-widest text-blue-600">Koleksi Unggulan</span>
+            <h2 class="font-display text-4xl font-bold mt-2">Pilihan minggu ini</h2>
+        </div>
+        <a href="http://127.0.0.1:8000/catalog" class="text-sm font-semibold text-blue-600 hover:text-blue-700 whitespace-nowrap">
+            Lihat semua →
+        </a>
+    </div>
+    <div class="mt-10 grid grid-cols-2 md:grid-cols-3 gap-6">
+                    <div class="bg-white rounded-3xl border border-stone-200/80 overflow-hidden group hover:shadow-md transition">
+                <div class="relative aspect-square bg-stone-100 overflow-hidden">
+                                            <img src="http://127.0.0.1:8000/db_image/kaos-senja.png" alt="Kaos Oversize &quot;Senja&quot;"
+                             class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+                                        <span class="absolute top-3 left-3 rounded-full bg-white/90 backdrop-blur px-3 py-1 text-[11px] font-bold text-stone-700">
+                        Kaos · All Size                    </span>
+                </div>
+                <div class="p-5">
+                    <div class="font-semibold truncate">Kaos Oversize &quot;Senja&quot;</div>
+                    <p class="text-xs text-stone-500 mt-1 line-clamp-2">Katun combed 24s, potongan oversize unisex, sablon plastisol.</p>
+                    <div class="mt-3 flex items-center justify-between">
+                        <span class="font-bold text-blue-600">Rp89.000</span>
+                        <span class="text-[11px] font-bold text-emerald-600 bg-emerald-50 rounded-full px-2.5 py-1">
+                            sisa 12
+                        </span>
+                    </div>
+                </div>
+            </div>
+                    <div class="bg-white rounded-3xl border border-stone-200/80 overflow-hidden group hover:shadow-md transition">
+                <div class="relative aspect-square bg-stone-100 overflow-hidden">
+                                            <img src="http://127.0.0.1:8000/db_image/kaos-basic.png" alt="Kaos Basic Monochrome"
+                             class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+                                        <span class="absolute top-3 left-3 rounded-full bg-white/90 backdrop-blur px-3 py-1 text-[11px] font-bold text-stone-700">
+                        Kaos · S/M/L/XL                    </span>
+                </div>
+                <div class="p-5">
+                    <div class="font-semibold truncate">Kaos Basic Monochrome</div>
+                    <p class="text-xs text-stone-500 mt-1 line-clamp-2">Kaos basic polos, bahan cotton combed, cocok untuk daily.</p>
+                    <div class="mt-3 flex items-center justify-between">
+                        <span class="font-bold text-blue-600">Rp65.000</span>
+                        <span class="text-[11px] font-bold text-emerald-600 bg-emerald-50 rounded-full px-2.5 py-1">
+                            sisa 20
+                        </span>
+                    </div>
+                </div>
+            </div>
+                    <div class="bg-white rounded-3xl border border-stone-200/80 overflow-hidden group hover:shadow-md transition">
+                <div class="relative aspect-square bg-stone-100 overflow-hidden">
+                                            <img src="http://127.0.0.1:8000/db_image/kemeja-flanel.png" alt="Kemeja Flanel Kotak"
+                             class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+                                        <span class="absolute top-3 left-3 rounded-full bg-white/90 backdrop-blur px-3 py-1 text-[11px] font-bold text-stone-700">
+                        Kemeja · M                    </span>
+                </div>
+                <div class="p-5">
+                    <div class="font-semibold truncate">Kemeja Flanel Kotak</div>
+                    <p class="text-xs text-stone-500 mt-1 line-clamp-2">Flanel kotak klasik, double pocket, bahan tebal hangat.</p>
+                    <div class="mt-3 flex items-center justify-between">
+                        <span class="font-bold text-blue-600">Rp149.000</span>
+                        <span class="text-[11px] font-bold text-emerald-600 bg-emerald-50 rounded-full px-2.5 py-1">
+                            sisa 8
+                        </span>
+                    </div>
+                </div>
+            </div>
+                    <div class="bg-white rounded-3xl border border-stone-200/80 overflow-hidden group hover:shadow-md transition">
+                <div class="relative aspect-square bg-stone-100 overflow-hidden">
+                                            <img src="http://127.0.0.1:8000/db_image/kemeja-linen.png" alt="Kemeja Linen Putih"
+                             class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+                                        <span class="absolute top-3 left-3 rounded-full bg-white/90 backdrop-blur px-3 py-1 text-[11px] font-bold text-stone-700">
+                        Kemeja · L                    </span>
+                </div>
+                <div class="p-5">
+                    <div class="font-semibold truncate">Kemeja Linen Putih</div>
+                    <p class="text-xs text-stone-500 mt-1 line-clamp-2">Linen premium adem, kerah mandarin, fit regular.</p>
+                    <div class="mt-3 flex items-center justify-between">
+                        <span class="font-bold text-blue-600">Rp199.000</span>
+                        <span class="text-[11px] font-bold text-amber-600 bg-amber-50 rounded-full px-2.5 py-1">
+                            sisa 4
+                        </span>
+                    </div>
+                </div>
+            </div>
+                    <div class="bg-white rounded-3xl border border-stone-200/80 overflow-hidden group hover:shadow-md transition">
+                <div class="relative aspect-square bg-stone-100 overflow-hidden">
+                                            <img src="http://127.0.0.1:8000/db_image/jaket-bomber.png" alt="Jaket Bomber &quot;Ranger&quot;"
+                             class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+                                        <span class="absolute top-3 left-3 rounded-full bg-white/90 backdrop-blur px-3 py-1 text-[11px] font-bold text-stone-700">
+                        Jaket · XL                    </span>
+                </div>
+                <div class="p-5">
+                    <div class="font-semibold truncate">Jaket Bomber &quot;Ranger&quot;</div>
+                    <p class="text-xs text-stone-500 mt-1 line-clamp-2">Bomber parasut water-repellent, lining rajut, zip YKK.</p>
+                    <div class="mt-3 flex items-center justify-between">
+                        <span class="font-bold text-blue-600">Rp329.000</span>
+                        <span class="text-[11px] font-bold text-amber-600 bg-amber-50 rounded-full px-2.5 py-1">
+                            sisa 5
+                        </span>
+                    </div>
+                </div>
+            </div>
+                    <div class="bg-white rounded-3xl border border-stone-200/80 overflow-hidden group hover:shadow-md transition">
+                <div class="relative aspect-square bg-stone-100 overflow-hidden">
+                                            <img src="http://127.0.0.1:8000/db_image/jaket-denim.png" alt="Jaket Denim Classic"
+                             class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+                                        <span class="absolute top-3 left-3 rounded-full bg-white/90 backdrop-blur px-3 py-1 text-[11px] font-bold text-stone-700">
+                        Jaket · M                    </span>
+                </div>
+                <div class="p-5">
+                    <div class="font-semibold truncate">Jaket Denim Classic</div>
+                    <p class="text-xs text-stone-500 mt-1 line-clamp-2">Denim wash 12oz, kancing depan, potongan relaxed.</p>
+                    <div class="mt-3 flex items-center justify-between">
+                        <span class="font-bold text-blue-600">Rp289.000</span>
+                        <span class="text-[11px] font-bold text-amber-600 bg-amber-50 rounded-full px-2.5 py-1">
+                            sisa 2
+                        </span>
+                    </div>
+                </div>
+            </div>
+            </div>
+</section>
+
+
+<section id="cara-belanja" class="bg-stone-900 text-white py-20">
+    <div class="max-w-6xl mx-auto px-6">
+        <div class="text-center max-w-xl mx-auto">
+            <span class="text-xs font-bold uppercase tracking-widest text-blue-400">Cara Belanja</span>
+            <h2 class="font-display text-4xl font-bold mt-2">Tiga langkah, langsung kirim</h2>
+        </div>
+        <div class="mt-12 grid md:grid-cols-3 gap-6">
+            <div class="rounded-3xl bg-stone-800/60 border border-stone-700 p-7">
+                <span class="font-display text-5xl font-bold text-blue-400">01</span>
+                <div class="font-semibold text-lg mt-4">Daftar & masuk</div>
+                <p class="text-stone-400 text-sm mt-2 leading-relaxed">Buat akun sekali — data pesanan kamu tersimpan dan bisa dilacak kapan saja.</p>
+            </div>
+            <div class="rounded-3xl bg-stone-800/60 border border-stone-700 p-7">
+                <span class="font-display text-5xl font-bold text-blue-400">02</span>
+                <div class="font-semibold text-lg mt-4">Pilih dari katalog</div>
+                <p class="text-stone-400 text-sm mt-2 leading-relaxed">Klik produk untuk masuk keranjang, atur jumlah, lalu Place Order. Stok terkunci otomatis.</p>
+            </div>
+            <div class="rounded-3xl bg-stone-800/60 border border-stone-700 p-7">
+                <span class="font-display text-5xl font-bold text-blue-400">03</span>
+                <div class="font-semibold text-lg mt-4">Lacak pesanan</div>
+                <p class="text-stone-400 text-sm mt-2 leading-relaxed">Tim gudang kami memproses pesananmu — statusnya kelihatan di halaman Pesanan Saya.</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+
+<section class="max-w-6xl mx-auto px-6 py-20">
+    <div class="grid md:grid-cols-3 gap-6">
+        <div class="rounded-3xl bg-white border border-stone-200/80 p-7">
+            <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 grid place-items-center">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="m5 13 4 4L19 7"/>
+</svg>
+            </div>
+            <div class="font-semibold mt-4">Stok real-time</div>
+            <p class="text-sm text-stone-600 mt-2 leading-relaxed">Setiap pesanan langsung memotong stok gudang — nggak ada habis pas checkout.</p>
+        </div>
+        <div class="rounded-3xl bg-white border border-stone-200/80 p-7">
+            <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 grid place-items-center">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M5 3h14v16.6l-.5.4-2.7-1.8-2.7 1.8-2.7-1.8-2.7 1.8-2.7-1.8L5 19.6V3Z"/><path d="M9 8h6"/><path d="M9 12h6"/>
+</svg>
+            </div>
+            <div class="font-semibold mt-4">Pesanan tercatat utuh</div>
+            <p class="text-sm text-stone-600 mt-2 leading-relaxed">Order kamu tersimpan lengkap dengan detail item dan totalnya — transparan dari awal.</p>
+        </div>
+        <div class="rounded-3xl bg-white border border-stone-200/80 p-7">
+            <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 grid place-items-center">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M1 6h13v11H1z"/><path d="M14 9h5l3 3.5V17h-3"/><circle cx="6.5" cy="19.5" r="2"/><circle cx="17.5" cy="19.5" r="2"/>
+</svg>
+            </div>
+            <div class="font-semibold mt-4">Diproses cepat</div>
+            <p class="text-sm text-stone-600 mt-2 leading-relaxed">Dari konveksi dan distro partner pilihan — koleksi 3 supplier terkurasi.</p>
+        </div>
+    </div>
+</section>
+
+
+<section id="testimoni" class="bg-white border-y border-stone-200/70 py-20">
+    <div class="max-w-6xl mx-auto px-6">
+        <div class="text-center max-w-xl mx-auto">
+            <span class="text-xs font-bold uppercase tracking-widest text-blue-600">Testimoni</span>
+            <h2 class="font-display text-4xl font-bold mt-2">Kata mereka</h2>
+        </div>
+        <div class="mt-12 grid md:grid-cols-3 gap-6">
+            <div class="rounded-3xl bg-[#FAF9F6] border border-stone-200/80 p-7">
+                <p class="font-display italic text-lg leading-relaxed">"Flanelnya tebal banget, jahitannya rapi. Size-nya juga pas sesuai chart."</p>
+                <div class="mt-6 flex items-center gap-3">
+                    <span class="w-10 h-10 rounded-full bg-blue-100 text-blue-700 font-bold text-sm grid place-items-center">RK</span>
+                    <div><div class="text-sm font-semibold">Rina K.</div><div class="text-xs text-stone-500">Pelanggan sejak drop pertama</div></div>
+                </div>
+            </div>
+            <div class="rounded-3xl bg-[#FAF9F6] border border-stone-200/80 p-7">
+                <p class="font-display italic text-lg leading-relaxed">"Beli bombernya selasa, status pesanan jelas — packingnya juga aman."</p>
+                <div class="mt-6 flex items-center gap-3">
+                    <span class="w-10 h-10 rounded-full bg-amber-100 text-amber-700 font-bold text-sm grid place-items-center">FN</span>
+                    <div><div class="text-sm font-semibold">Fajar N.</div><div class="text-xs text-stone-500">Langganan jaket</div></div>
+                </div>
+            </div>
+            <div class="rounded-3xl bg-[#FAF9F6] border border-stone-200/80 p-7">
+                <p class="font-display italic text-lg leading-relaxed">"Stok di katalog beneran real-time. Diklik, ada. Nggak kayak toko lain."</p>
+                <div class="mt-6 flex items-center gap-3">
+                    <span class="w-10 h-10 rounded-full bg-emerald-100 text-emerald-700 font-bold text-sm grid place-items-center">DL</span>
+                    <div><div class="text-sm font-semibold">Dewi L.</div><div class="text-xs text-stone-500">Kolektor kemeja linen</div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+
+<section class="max-w-6xl mx-auto px-6 py-20">
+    <div class="rounded-[2.5rem] bg-blue-600 px-8 py-16 text-center text-white relative overflow-hidden">
+        <div class="absolute -top-16 -left-16 w-64 h-64 rounded-full bg-white/10"></div>
+        <div class="absolute -bottom-20 -right-10 w-72 h-72 rounded-full bg-white/10"></div>
+        <div class="relative">
+            <h2 class="font-display text-4xl sm:text-5xl font-bold">Siap tampil <em>beda</em> besok?</h2>
+            <p class="mt-4 text-blue-100 max-w-lg mx-auto">Daftar sekarang, koleksi minggu ini stoknya tinggal beberapa potong.</p>
+            <div class="mt-8 flex items-center justify-center gap-4">
+                <a href="http://127.0.0.1:8000/register" class="rounded-full bg-white text-blue-700 text-sm font-bold px-8 py-3.5 hover:bg-blue-50 transition">Daftar Gratis</a>
+                <a href="http://127.0.0.1:8000/login" class="rounded-full border border-white/40 text-sm font-semibold text-white px-8 py-3.5 hover:bg-white/10 transition">Masuk</a>
+            </div>
+        </div>
+    </div>
+</section>
+
+
+<footer class="border-t border-stone-200/70 bg-white">
+    <div class="max-w-6xl mx-auto px-6 py-10 flex flex-col sm:flex-row items-center justify-between gap-6">
+        <div class="flex items-center gap-2">
+            <span class="w-7 h-7 rounded-lg bg-blue-600 grid place-items-center">
+                <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 3l9 4.5v9L12 21l-9-4.5v-9L12 3Z"/><path d="M3 7.5 12 12l9-4.5"/><path d="M12 12v9"/>
+</svg>
+            </span>
+            <span class="font-display font-bold">Lokalwear</span>
+        </div>
+        <nav class="flex items-center gap-6 text-sm text-stone-500">
+            <a href="#koleksi" class="hover:text-stone-900">Koleksi</a>
+            <a href="#kategori" class="hover:text-stone-900">Kategori</a>
+            <a href="http://127.0.0.1:8000/login" class="hover:text-stone-900">Masuk</a>
+            <a href="http://127.0.0.1:8000/register" class="hover:text-stone-900">Daftar</a>
+        </nav>
+        <p class="text-xs text-stone-400">© 2026 Lokalwear — PA Pemrograman Framework, PENS.</p>
+    </div>
+</footer>
+
+</body>
+</html>

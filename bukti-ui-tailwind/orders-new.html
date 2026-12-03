@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Orders — IMS Admin</title>
+    <link rel="preload" as="style" href="http://127.0.0.1:8000/build/assets/app-Cx6SWckG.css" /><link rel="stylesheet" href="http://127.0.0.1:8000/build/assets/app-Cx6SWckG.css" /><script id="browser-logger-active">
+(function() {
+    const ENDPOINT = 'http://127.0.0.1:8000/_boost/browser-logs';
+    const logQueue = [];
+    let flushTimeout = null;
+    const captureTypes = ["error","warning","info","log","debug","table"];
+
+    console.log('🔍 Browser logger active (MCP server detected). Posting to: ' + ENDPOINT);
+
+    // Store original console methods
+    const originalConsole = {
+        log: console.log,
+        debug: console.debug,
+        info: console.info,
+        error: console.error,
+        warn: console.warn,
+        table: console.table
+    };
+
+    // Walk own enumerable keys so JSON.stringify cannot auto-invoke a proxy fake toJSON (e.g. Livewire's `$wire`) and fire a real request.
+    function toSafeValue(value, seen) {
+        if (value === null || typeof value !== 'object') {
+            return value;
+        }
+        if (value instanceof Error) {
+            return { name: value.name, message: value.message, stack: value.stack };
+        }
+        // Date has no own enumerable keys, so the walk below would collapse it to {}.
+        if (value instanceof Date) {
+            return value.toISOString();
+        }
+        if (seen.has(value)) {
+            return '[Circular]';
+        }
+        seen.add(value);
+        if (Array.isArray(value)) {
+            return value.map((item) => toSafeValue(item, seen));
+        }
+        const plain = {};
+        for (const key of Object.keys(value)) {
+            if (key === 'toJSON') continue;
+            try {
+                plain[key] = toSafeValue(value[key], seen);
+            } catch (e) {
+                plain[key] = '[Unreadable]';
+            }
+        }
+        return plain;
+    }
+
+    // Helper to safely stringify values
+    function safeStringify(obj) {
+        return JSON.stringify(toSafeValue(obj, new WeakSet()));
+    }
+
+    // Normalize log type for consistency (e.g., 'warn' to 'warning')
+    function normalizeType(type) {
+        return type === 'warn' ? 'warning' : type;
+    }
+
+    // Determine if a log type should be captured based on configured levels
+    function shouldCapture(type) {
+        return captureTypes.includes(normalizeType(type));
+    }
+
+    // Batch and send logs
+    function flushLogs() {
+        if (logQueue.length === 0) return;
+
+        const batch = logQueue.splice(0, logQueue.length);
+
+        fetch(ENDPOINT, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify({ logs: batch })
+        }).catch(err => {
+            // Silently fail to avoid infinite loops
+            originalConsole.error('Failed to send logs:', err);
+        });
+    }
+
+    // Debounced flush (100ms)
+    function scheduleFlush() {
+        if (flushTimeout) clearTimeout(flushTimeout);
+        flushTimeout = setTimeout(flushLogs, 100);
+    }
+
+    // Intercept console methods
+    ['log', 'debug', 'info', 'error', 'warn', 'table'].forEach(method => {
+        console[method] = function(...args) {
+            // Call original method
+            originalConsole[method].apply(console, args);
+
+            // Capture log data
+            try {
+                if (!shouldCapture(method)) {
+                    return;
+                }
+
+                logQueue.push({
+                    type: method,
+                    timestamp: new Date().toISOString(),
+                    data: args.map(arg => {
+                        try {
+                            return typeof arg === 'object' ? JSON.parse(safeStringify(arg)) : arg;
+                        } catch (e) {
+                            return String(arg);
+                        }
+                    }),
+                    url: window.location.href,
+                    userAgent: navigator.userAgent
+                });
+
+                scheduleFlush();
+            } catch (e) {
+                // Fail silently
+            }
+        };
+    });
+
+    // Global error handlers for uncaught errors
+    const originalOnError = window.onerror;
+    window.onerror = function boostErrorHandler(errorMsg, url, lineNumber, colNumber, error) {
+        try {
+            if (shouldCapture('error')) {
+                logQueue.push({
+                    type: 'uncaught_error',
+                    timestamp: new Date().toISOString(),
+                    data: [{
+                        message: errorMsg,
+                        filename: url,
+                        lineno: lineNumber,
+                        colno: colNumber,
+                        error: error ? {
+                            name: error.name,
+                            message: error.message,
+                            stack: error.stack
+                        } : null
+                    }],
+                    url: window.location.href,
+                    userAgent: navigator.userAgent
+                });
+
+                scheduleFlush();
+            }
+
+        } catch (e) {
+            // Fail silently
+        }
+
+        // Call original handler if it exists
+        if (originalOnError && typeof originalOnError === 'function') {
+            return originalOnError(errorMsg, url, lineNumber, colNumber, error);
+        }
+
+        // Let the error continue to propagate
+        return false;
+    }
+    window.addEventListener('error', (event) => {
+        try {
+            if (!shouldCapture('error')) {
+                return false;
+            }
+
+            logQueue.push({
+                type: 'window_error',
+                timestamp: new Date().toISOString(),
+                data: [{
+                    message: event.message,
+                    filename: event.filename,
+                    lineno: event.lineno,
+                    colno: event.colno,
+                    error: event.error ? {
+                        name: event.error.name,
+                        message: event.error.message,
+                        stack: event.error.stack
+                    } : null
+                }],
+                url: window.location.href,
+                userAgent: navigator.userAgent
+            });
+
+            scheduleFlush();
+        } catch (e) {
+            // Fail silently
+        }
+
+        // Let the error continue to propagate
+        return false;
+    });
+    window.addEventListener('unhandledrejection', (event) => {
+        try {
+            if (!shouldCapture('error')) {
+                return false;
+            }
+
+            logQueue.push({
+                type: 'error',
+                timestamp: new Date().toISOString(),
+                data: [{
+                    message: 'Unhandled Promise Rejection',
+                    reason: toSafeValue(event.reason, new WeakSet())
+                }],
+                url: window.location.href,
+                userAgent: navigator.userAgent
+            });
+
+            scheduleFlush();
+        } catch (e) {
+            // Fail silently
+        }
+
+        // Let the rejection continue to propagate
+        return false;
+    });
+
+    // Flush on page unload
+    window.addEventListener('beforeunload', () => {
+        if (logQueue.length > 0) {
+            navigator.sendBeacon(ENDPOINT, JSON.stringify({ logs: logQueue }));
+        }
+    });
+})();
+</script>
+</head>
+<body class="bg-slate-100 font-sans antialiased">
+<div class="flex min-h-screen">
+    <aside class="w-44 shrink-0 bg-slate-900 flex flex-col sticky top-0 h-screen">
+        <div class="px-4 pt-5 pb-2 text-white font-bold text-[15px]">
+            📦 IMS Admin
+        </div>
+        <nav class="mt-2 px-3 space-y-1">
+            <a href="http://127.0.0.1:8000/dashboard"
+               class="block rounded-lg px-3 py-2 text-sm text-slate-400 hover:text-white hover:bg-slate-800">
+                📊&nbsp; Dashboard
+            </a>
+            <a href="http://127.0.0.1:8000/orders"
+               class="block rounded-lg px-3 py-2 text-sm bg-indigo-600 text-white font-semibold">
+                🧾&nbsp; Orders
+            </a>
+            <a href="http://127.0.0.1:8000/view_product"
+               class="block rounded-lg px-3 py-2 text-sm text-slate-400 hover:text-white hover:bg-slate-800">
+                📦&nbsp; Products
+            </a>
+            <a href="http://127.0.0.1:8000/view_category"
+               class="block rounded-lg px-3 py-2 text-sm text-slate-400 hover:text-white hover:bg-slate-800">
+                🏷️&nbsp; Categories
+            </a>
+            <a href="http://127.0.0.1:8000/view_supplier"
+               class="block rounded-lg px-3 py-2 text-sm text-slate-400 hover:text-white hover:bg-slate-800">
+                🚚&nbsp; Suppliers
+            </a>
+        </nav>
+        <div class="mt-auto border-t border-slate-800 p-3">
+            <form method="POST" action="http://127.0.0.1:8000/logout">
+                <input type="hidden" name="_token" value="4RYL3lfh0Xphzw1fydPWFrhzqNVPRamP3UTNF8WD" autocomplete="off">                <button type="submit" class="w-full text-left rounded-lg px-3 py-2 text-sm text-slate-400 hover:text-white hover:bg-slate-800">
+                    ⏻&nbsp; Logout
+                </button>
+            </form>
+        </div>
+    </aside>
+
+    <main class="flex-1 min-w-0">
+        <header class="px-8 pt-6 pb-2 flex items-center justify-between gap-4">
+            <div>
+                <h1 class="text-xl font-bold text-slate-900">Orders</h1>
+                <p class="text-sm text-slate-500 mt-0.5">Buat pesanan baru — klik produk untuk menambah</p>
+            </div>
+            <div class="flex items-center gap-3">
+                <input type="text" placeholder="🔍  Cari..."
+                       class="hidden sm:block w-44 rounded-lg border-slate-200 text-sm placeholder-slate-400 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm">
+                <div class="w-8 h-8 rounded-full bg-indigo-200 text-indigo-900 font-bold text-sm grid place-items-center">
+                    T
+                </div>
+            </div>
+        </header>
+
+        <div class="px-8 py-6">
+                
+    <div class="grid lg:grid-cols-3 gap-6">
+        
+        <div class="lg:col-span-2">
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                                    <a href="http://127.0.0.1:8000/post_orders/1"
+                       class="group bg-white rounded-xl border border-slate-200 overflow-hidden hover:border-indigo-400 hover:shadow-md transition">
+                        <div class="relative h-28 bg-slate-200 grid place-items-center overflow-hidden">
+                                                            <img src="http://127.0.0.1:8000/db_image/1796130477.png" alt="Samsung A55"
+                                     class="h-full w-full object-cover group-hover:scale-105 transition">
+                                                        <span class="absolute top-2 right-2 rounded-full px-2 py-0.5 text-[10px] font-bold
+                                bg-emerald-100 text-emerald-700">
+                                Stok 8
+                            </span>
+                        </div>
+                        <div class="p-3">
+                            <div class="text-sm font-semibold text-slate-900 truncate">Samsung A55</div>
+                            <div class="text-xs text-slate-500">t-shirt</div>
+                            <div class="mt-1 text-sm font-bold text-indigo-600">Rp5.000.000</div>
+                        </div>
+                    </a>
+                                    <a href="http://127.0.0.1:8000/post_orders/2"
+                       class="group bg-white rounded-xl border border-slate-200 overflow-hidden hover:border-indigo-400 hover:shadow-md transition">
+                        <div class="relative h-28 bg-slate-200 grid place-items-center overflow-hidden">
+                                                            <span class="text-3xl text-slate-400">🖼️</span>
+                                                        <span class="absolute top-2 right-2 rounded-full px-2 py-0.5 text-[10px] font-bold
+                                bg-emerald-100 text-emerald-700">
+                                Stok 7
+                            </span>
+                        </div>
+                        <div class="p-3">
+                            <div class="text-sm font-semibold text-slate-900 truncate">produk kosong</div>
+                            <div class="text-xs text-slate-500">t-shirt</div>
+                            <div class="mt-1 text-sm font-bold text-indigo-600">Rp1.000</div>
+                        </div>
+                    </a>
+                            </div>
+        </div>
+
+        
+        <div class="bg-white rounded-xl border border-slate-200 p-4 self-start">
+            <div class="flex items-center justify-between">
+                <h2 class="font-bold text-slate-900">🧾 Order Summary</h2>
+                <span class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-600">
+                    1 item
+                </span>
+            </div>
+
+                                            <div class="mt-3 divide-y divide-slate-100">
+                                                                    <div class="py-3">
+                            <div class="flex items-start justify-between gap-2">
+                                <span class="text-sm font-medium text-slate-900">Samsung A55</span>
+                                <a href="http://127.0.0.1:8000/remove_cart/1"
+                                   class="text-slate-300 hover:text-red-500 text-sm" title="Remove">✕</a>
+                            </div>
+                            <div class="mt-1.5 flex items-center justify-between">
+                                <form action="http://127.0.0.1:8000/update_cart_quantity/1" method="POST"
+                                      class="flex items-center gap-1">
+                                    <input type="hidden" name="_token" value="4RYL3lfh0Xphzw1fydPWFrhzqNVPRamP3UTNF8WD" autocomplete="off">                                    <button type="button" onclick="this.form.quantity.stepDown()"
+                                            class="w-6 h-6 rounded-md bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-200">−</button>
+                                    <input type="number" name="quantity" value="2" min="1"
+                                           class="w-12 h-6 text-center rounded-md border-slate-200 text-xs font-semibold p-0">
+                                    <button type="button" onclick="this.form.quantity.stepUp()"
+                                            class="w-6 h-6 rounded-md bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-200">+</button>
+                                    <button type="submit"
+                                            class="ml-1 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold px-2.5 py-1">Update</button>
+                                </form>
+                                <span class="text-sm font-bold text-slate-900">Rp10.000.000</span>
+                            </div>
+                        </div>
+                                    </div>
+
+                <div class="flex items-center justify-between border-t border-slate-200 pt-3 mt-1">
+                    <span class="font-bold text-slate-900">Total Balance</span>
+                    <span class="font-bold text-indigo-600 text-lg">Rp10.000.000</span>
+                </div>
+
+                <form action="http://127.0.0.1:8000/place_order" method="POST" class="mt-4 space-y-2">
+                    <input type="hidden" name="_token" value="4RYL3lfh0Xphzw1fydPWFrhzqNVPRamP3UTNF8WD" autocomplete="off">                    <input type="text" name="customer_name" placeholder="Nama customer" required
+                           class="w-full rounded-lg border-slate-200 text-sm placeholder-slate-400 focus:border-indigo-500 focus:ring-indigo-500">
+                    <div class="flex gap-2">
+                        <input type="text" name="phone" placeholder="No. HP"
+                               class="w-1/2 rounded-lg border-slate-200 text-sm placeholder-slate-400 focus:border-indigo-500 focus:ring-indigo-500">
+                        <input type="email" name="email" placeholder="Email"
+                               class="w-1/2 rounded-lg border-slate-200 text-sm placeholder-slate-400 focus:border-indigo-500 focus:ring-indigo-500">
+                    </div>
+                    <button type="submit"
+                            class="w-full rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm py-2.5">
+                        Place Order →
+                    </button>
+                </form>
+                    </div>
+    </div>
+
+    
+    <div class="mt-8">
+        <h3 class="font-bold text-slate-900 mb-3">Order List</h3>
+        <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <table class="w-full text-sm">
+                <thead>
+                    <tr class="text-left text-[11px] uppercase tracking-wide text-slate-400 border-b border-slate-200 bg-slate-50">
+                        <th class="px-4 py-3">Order ID</th>
+                        <th class="px-4 py-3">Customer</th>
+                        <th class="px-4 py-3">Phone</th>
+                        <th class="px-4 py-3">Email</th>
+                        <th class="px-4 py-3">Date</th>
+                        <th class="px-4 py-3">Status</th>
+                        <th class="px-4 py-3 text-right">Total</th>
+                        <th class="px-4 py-3"></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                                            <tr class="hover:bg-slate-50">
+                            <td class="px-4 py-3 font-bold text-indigo-600">#1</td>
+                            <td class="px-4 py-3 text-slate-900">Budi</td>
+                            <td class="px-4 py-3 text-slate-500">0812345</td>
+                            <td class="px-4 py-3 text-slate-500">budi@mail.com</td>
+                            <td class="px-4 py-3 text-slate-500">2026-12-01</td>
+                            <td class="px-4 py-3">
+                                <span class="rounded-full px-2.5 py-0.5 text-[11px] font-bold
+                                    bg-amber-100 text-amber-700">
+                                    pending
+                                </span>
+                            </td>
+                            <td class="px-4 py-3 text-right font-bold text-slate-900">Rp0</td>
+                            <td class="px-4 py-3 text-right">
+                                <a href="http://127.0.0.1:8000/view_order/1"
+                                   class="rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-3 py-1.5">View</a>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="px-4 py-3 font-bold text-indigo-600">#2</td>
+                            <td class="px-4 py-3 text-slate-900">Siti</td>
+                            <td class="px-4 py-3 text-slate-500">089</td>
+                            <td class="px-4 py-3 text-slate-500">siti@mail.com</td>
+                            <td class="px-4 py-3 text-slate-500">2026-12-01</td>
+                            <td class="px-4 py-3">
+                                <span class="rounded-full px-2.5 py-0.5 text-[11px] font-bold
+                                    bg-amber-100 text-amber-700">
+                                    pending
+                                </span>
+                            </td>
+                            <td class="px-4 py-3 text-right font-bold text-slate-900">Rp10.003.000</td>
+                            <td class="px-4 py-3 text-right">
+                                <a href="http://127.0.0.1:8000/view_order/2"
+                                   class="rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-3 py-1.5">View</a>
+                            </td>
+                        </tr>
+                                    </tbody>
+            </table>
+        </div>
+    </div>
+        </div>
+    </main>
+</div>
+</body>
+</html>

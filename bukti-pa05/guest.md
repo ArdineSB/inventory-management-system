@@ -1,0 +1,1 @@
+GET /test-admin tanpa login -> 302 redirect ke http://127.0.0.1:8000/login

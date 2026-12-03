@@ -109,6 +109,19 @@
                         <input type="email" name="email" placeholder="Email"
                                class="w-1/2 rounded-lg border-slate-200 text-sm placeholder-slate-400 focus:border-blue-500 focus:ring-blue-500">
                     </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Metode Pembayaran</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <label class="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 cursor-pointer has-[:checked]:border-blue-500 has-[:checked]:bg-blue-50">
+                                <input type="radio" name="payment_method" value="transfer" required class="accent-blue-600">
+                                <span class="text-xs font-semibold text-slate-700">Transfer Bank</span>
+                            </label>
+                            <label class="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 cursor-pointer has-[:checked]:border-blue-500 has-[:checked]:bg-blue-50">
+                                <input type="radio" name="payment_method" value="cod" checked class="accent-blue-600">
+                                <span class="text-xs font-semibold text-slate-700">COD</span>
+                            </label>
+                        </div>
+                    </div>
                     <button type="submit"
                             class="w-full rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm py-2.5">
                         Place Order →

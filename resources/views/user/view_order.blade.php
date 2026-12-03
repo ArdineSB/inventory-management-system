@@ -37,6 +37,20 @@
                         <x-status_badge :status="$order->status"/>
                     </dd>
                 </div>
+                <div class="flex justify-between gap-4">
+                    <dt class="text-slate-500">Pembayaran</dt>
+                    <dd class="font-semibold text-slate-900">{{ ['transfer' => 'Transfer Bank', 'cod' => 'COD'][$order->payment_method] ?? '—' }}</dd>
+                </div>
+                <div class="flex justify-between gap-4 items-center">
+                    <dt class="text-slate-500">Status Bayar</dt>
+                    <dd>
+                        @if ($order->payment_status === 'dibayar')
+                            <span class="rounded-full bg-emerald-100 text-emerald-700 px-2.5 py-1 text-[10px] font-bold">Sudah Dibayar</span>
+                        @else
+                            <span class="rounded-full bg-amber-100 text-amber-700 px-2.5 py-1 text-[10px] font-bold">Belum Bayar</span>
+                        @endif
+                    </dd>
+                </div>
             </dl>
             <a href="{{ route('user.orders') }}"
                class="mt-4 inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">

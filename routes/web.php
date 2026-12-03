@@ -82,6 +82,7 @@ Route::group(['middleware' => 'admin'], function () {
     Route::get('remove_order/{id}', [AdminController::class, 'removeOrder'])->name('admin.remove_order');
 
     Route::post('update_status/{id}', [AdminController::class, 'update_status'])->name('admin.update_status');
+    Route::post('mark_paid/{id}', [AdminController::class, 'mark_paid'])->name('admin.mark_paid');
 
     Route::post('cancel_order/{id}', [AdminController::class, 'cancel_order'])->name('admin.cancel_order');
 

@@ -339,6 +339,24 @@ class AdminController extends Controller
     }
 
     /**
+     * Menandai pesanan sudah dibayar (konfirmasi pembayaran manual oleh admin:
+     * transfer dicek admin, COD dilunasi saat pesanan tiba).
+     */
+    public function mark_paid(Request $request, $id)
+    {
+        $order = Order::findOrFail($id);
+
+        if ($order->status === 'dibatalkan') {
+            return redirect()->back()->with('status_error', 'Order yang dibatalkan tidak bisa ditandai lunas.');
+        }
+
+        $order->payment_status = 'dibayar';
+        $order->save();
+
+        return redirect()->back()->with('status_message', 'Pembayaran order #' . $order->id . ' ditandai lunas.');
+    }
+
+    /**
      * Membatalkan pesanan dan mengembalikan seluruh stok item ke gudang
      * dalam satu transaksi database.
      */
