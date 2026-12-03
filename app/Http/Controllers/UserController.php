@@ -17,6 +17,15 @@ class UserController extends Controller
         return 'user.catalog';
     }
 
+    /**
+     * Setelah checkout, langsung arahkan user ke detail pesanan
+     * supaya instruksi pembayaran transfer langsung terlihat.
+     */
+    protected function afterOrderPlaced($order)
+    {
+        return redirect()->route('user.view_order', $order->id);
+    }
+
     public function Dashboard(){
         if(Auth::check() && Auth::user()->type=="user"){
             $availableProducts = Products::where('product_quantity', '>', 0)->count();

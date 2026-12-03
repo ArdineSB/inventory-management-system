@@ -39,10 +39,6 @@
 {{-- ================= HERO ================= --}}
 <section class="max-w-6xl mx-auto px-6 pt-16 pb-20 grid lg:grid-cols-2 gap-14 items-center">
     <div>
-        <span class="inline-flex items-center gap-2 rounded-full border border-stone-300 bg-white px-4 py-1.5 text-xs font-semibold text-stone-600">
-            <span class="w-2 h-2 rounded-full bg-blue-600"></span>
-            Koleksi lokal, langsung dari gudang
-        </span>
         <h1 class="font-display text-5xl sm:text-6xl font-bold leading-[1.05] tracking-tight mt-6">
             Gaya lokal,<br>
             <em class="text-blue-600">kualitas distro.</em>

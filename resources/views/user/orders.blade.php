@@ -24,7 +24,12 @@
                         <td class="py-3 text-slate-500">{{ $order->order_date->translatedFormat('d M Y') }}</td>
                         <td class="py-3 text-slate-500">{{ $order->items->sum('quantity') }} item</td>
                         <td class="py-3">
-                            <x-status_badge :status="$order->status"/>
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <x-status_badge :status="$order->status"/>
+                                @if ($order->payment_status !== 'dibayar' && $order->status !== 'dibatalkan')
+                                    <span class="rounded-full bg-amber-100 text-amber-700 px-2 py-0.5 text-[10px] font-bold">Belum Bayar</span>
+                                @endif
+                            </div>
                         </td>
                         <td class="py-3 text-right font-bold text-slate-900">Rp{{ number_format($order->total, 0, ',', '.') }}</td>
                         <td class="py-3 text-right">

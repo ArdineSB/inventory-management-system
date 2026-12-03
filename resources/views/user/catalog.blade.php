@@ -134,7 +134,7 @@
                     </div>
                     <div class="rounded-lg bg-blue-50 border border-blue-100 px-3 py-2.5">
                         <p class="text-[11px] font-semibold text-blue-900">Pembayaran: Transfer Bank</p>
-                        <p class="mt-0.5 text-[10px] text-blue-700">Transfer dicek admin — order diproses setelah pembayaran dikonfirmasi.</p>
+                        <p class="mt-0.5 text-[10px] text-blue-700">Setelah order, rekening tujuan transfer muncul di detail pesanan.</p>
                     </div>
                     <button type="submit"
                             class="w-full rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm py-2.5">

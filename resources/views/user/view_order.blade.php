@@ -4,6 +4,11 @@
 @section('subtitle', 'Detail pesanan ' . $order->customer_name)
 
 @section('content')
+    @if (session('order_message'))
+        <div class="mb-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm font-semibold px-4 py-3 max-w-4xl">
+            {{ session('order_message') }} — selesaikan pembayaran di bawah ini.
+        </div>
+    @endif
     <div class="grid lg:grid-cols-3 gap-4 max-w-4xl">
         <div class="bg-white rounded-2xl border border-slate-200 p-4 self-start">
             <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
@@ -96,6 +101,40 @@
                     </div>
                 @endif
             </div>
+
+            {{-- Instruksi pembayaran transfer --}}
+            @if ($order->payment_status !== 'dibayar' && $order->status !== 'dibatalkan')
+                <div class="bg-white rounded-2xl border border-amber-200 p-4">
+                    <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                        <x-icon name="doc" class="w-4 h-4 text-amber-500"/>
+                        Instruksi Pembayaran
+                    </h2>
+                    <p class="mt-2 text-xs text-slate-500">
+                        Transfer <span class="font-bold text-slate-700">tepat sesuai total</span> ke rekening berikut, lalu tunggu konfirmasi admin:
+                    </p>
+                    <div class="mt-3 rounded-xl bg-amber-50 border border-amber-200 p-4 text-sm">
+                        <div class="flex justify-between gap-4">
+                            <span class="text-slate-500">Bank</span>
+                            <span class="font-bold text-slate-900">BCA</span>
+                        </div>
+                        <div class="flex justify-between gap-4 mt-1.5">
+                            <span class="text-slate-500">No. Rekening</span>
+                            <span class="font-bold text-slate-900 tracking-wider">0123 4567 89</span>
+                        </div>
+                        <div class="flex justify-between gap-4 mt-1.5">
+                            <span class="text-slate-500">a.n.</span>
+                            <span class="font-bold text-slate-900">LOKALWEAR STORE</span>
+                        </div>
+                        <div class="flex justify-between gap-4 mt-3 pt-3 border-t border-amber-200">
+                            <span class="text-slate-500">Total Transfer</span>
+                            <span class="font-bold text-blue-600">Rp{{ number_format($order->total, 0, ',', '.') }}</span>
+                        </div>
+                    </div>
+                    <p class="mt-3 text-[11px] text-slate-400">
+                        Order diproses setelah pembayaran dikonfirmasi admin. Status bayar bisa kamu pantau di halaman ini.
+                    </p>
+                </div>
+            @endif
 
             <div class="bg-white rounded-2xl border border-slate-200 p-4">
                 <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">

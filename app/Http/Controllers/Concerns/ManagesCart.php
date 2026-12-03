@@ -82,7 +82,9 @@ trait ManagesCart
             'address' => 'nullable',
         ]);
 
-        DB::transaction(function () use ($cart, $validated) {
+        $order = null;
+
+        DB::transaction(function () use ($cart, $validated, &$order) {
             $grand_total = 0;
             foreach ($cart as $item) {
                 $grand_total += $item['quantity'] * $item['price'];
@@ -124,6 +126,17 @@ trait ManagesCart
 
         session()->forget('cart');
 
-        return redirect()->route($this->cartRedirectRoute())->with('order_message', 'Order placed successfully');
+        return $this->afterOrderPlaced($order)
+            ->with('order_message', 'Order placed successfully');
+    }
+
+    /**
+     * Redirect setelah order berhasil dibuat.
+     * Default: kembali ke halaman utama controller.
+     * Bisa dioverride controller pemakai trait.
+     */
+    protected function afterOrderPlaced($order)
+    {
+        return redirect()->route($this->cartRedirectRoute());
     }
 }
