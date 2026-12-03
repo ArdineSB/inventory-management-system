@@ -40,6 +40,11 @@
             </a>
         </nav>
         <div class="mt-auto flex flex-col items-center gap-3">
+            <a href="{{ route('profile.edit') }}"
+               class="w-10 h-10 rounded-lg grid place-items-center {{ request()->routeIs('profile.*') ? 'bg-blue-50 text-blue-600' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700' }}"
+               title="Pengaturan Akun">
+                <x-icon name="settings" class="w-5 h-5"/>
+            </a>
             <form method="POST" action="{{ route('logout') }}">
                 @csrf
                 <button type="submit" class="w-10 h-10 rounded-lg grid place-items-center text-slate-400 hover:bg-slate-100 hover:text-red-500" title="Logout">
