@@ -17,12 +17,38 @@ trait ManagesCart
      */
     abstract protected function cartRedirectRoute(): string;
 
+    /**
+     * Cart valid: hanya entry format baru (punya product_id + size_id
+     * dan varian size-nya masih ada di database).
+     * Entry format lama (pra-varian ukuran) / varian terhapus
+     * otomatis dibuang dari session — mencegah error "Undefined array key".
+     */
+    protected function validCart(): array
+    {
+        $cart = session('cart', []);
+
+        $valid = array_filter($cart, function ($item) {
+            return isset($item['product_id'], $item['size_id'], $item['size_name']);
+        });
+
+        if ($valid !== []) {
+            $existing = ProductSize::whereIn('id', array_column($valid, 'size_id'))->pluck('id');
+            $valid = array_filter($valid, fn ($item) => $existing->contains($item['size_id']));
+        }
+
+        if (count($valid) !== count($cart)) {
+            session(['cart' => $valid]);
+        }
+
+        return $valid;
+    }
+
     public function post_orders(Request $request, $id, $sizeId)
     {
         $product = Products::findOrFail($id);
         $size = ProductSize::where('product_id', $product->id)->findOrFail($sizeId);
 
-        $cart = session('cart', []);
+        $cart = $this->validCart();
         $key = $product->id . ':' . $size->id;
 
         // Checking if size variant already exist in cart
@@ -48,8 +74,8 @@ trait ManagesCart
 
     public function update_cart_quantity(Request $request, $sizeId)
     {
-        $cart = session('cart', []);
-        $key = collect($cart)->search(fn ($entry) => $entry['size_id'] == $sizeId);
+        $cart = $this->validCart();
+        $key = collect($cart)->search(fn ($entry) => ($entry['size_id'] ?? null) == $sizeId);
 
         if ($key !== false) {
             $size = ProductSize::findOrFail($sizeId);
@@ -68,8 +94,8 @@ trait ManagesCart
 
     public function remove_cart(Request $request, $sizeId)
     {
-        $cart = session('cart', []);
-        $key = collect($cart)->search(fn ($entry) => $entry['size_id'] == $sizeId);
+        $cart = $this->validCart();
+        $key = collect($cart)->search(fn ($entry) => ($entry['size_id'] ?? null) == $sizeId);
 
         if ($key !== false) {
             unset($cart[$key]);
@@ -81,7 +107,7 @@ trait ManagesCart
 
     public function place_order(Request $request)
     {
-        $cart = session('cart', []);
+        $cart = $this->validCart();
 
         if (empty($cart)) {
             return redirect()->route($this->cartRedirectRoute());

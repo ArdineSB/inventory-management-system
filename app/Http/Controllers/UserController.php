@@ -84,7 +84,7 @@ class UserController extends Controller
         $products = Products::whereHas('sizes', function ($query) {
             $query->where('quantity', '>', 0);
         })->with('sizes')->get();
-        $cart = session('cart', []);
+        $cart = $this->validCart();
 
         return view('user.catalog', compact('products', 'cart'));
     }

@@ -244,7 +244,7 @@ class AdminController extends Controller
         $products = Products::whereHas('sizes', function ($query) {
             $query->where('quantity', '>', 0);
         })->with('sizes')->get();
-        $cart = session('cart', []);
+        $cart = $this->validCart();
         $orders = Order::all();
 
         return view('admin.orders', compact('products', 'cart', 'orders'));
