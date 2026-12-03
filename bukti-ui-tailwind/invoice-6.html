@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Invoice #0006 — Lokalwear</title>
+    <link rel="preload" as="style" href="http://127.0.0.1:8000/build/assets/app-Blwv5gVC.css" /><link rel="stylesheet" href="http://127.0.0.1:8000/build/assets/app-Blwv5gVC.css" />    <style>
+        @media print {
+            .no-print { display: none !important; }
+            body { background: white !important; }
+            .invoice-sheet { border: none !important; box-shadow: none !important; margin: 0 !important; }
+        }
+        body { background: #F1F5F9; }
+    </style>
+<script id="browser-logger-active">
+(function() {
+    const ENDPOINT = 'http://127.0.0.1:8000/_boost/browser-logs';
+    const logQueue = [];
+    let flushTimeout = null;
+    const captureTypes = ["error","warning","info","log","debug","table"];
+
+    console.log('🔍 Browser logger active (MCP server detected). Posting to: ' + ENDPOINT);
+
+    // Store original console methods
+    const originalConsole = {
+        log: console.log,
+        debug: console.debug,
+        info: console.info,
+        error: console.error,
+        warn: console.warn,
+        table: console.table
+    };
+
+    // Walk own enumerable keys so JSON.stringify cannot auto-invoke a proxy fake toJSON (e.g. Livewire's `$wire`) and fire a real request.
+    function toSafeValue(value, seen) {
+        if (value === null || typeof value !== 'object') {
+            return value;
+        }
+        if (value instanceof Error) {
+            return { name: value.name, message: value.message, stack: value.stack };
+        }
+        // Date has no own enumerable keys, so the walk below would collapse it to {}.
+        if (value instanceof Date) {
+            return value.toISOString();
+        }
+        if (seen.has(value)) {
+            return '[Circular]';
+        }
+        seen.add(value);
+        if (Array.isArray(value)) {
+            return value.map((item) => toSafeValue(item, seen));
+        }
+        const plain = {};
+        for (const key of Object.keys(value)) {
+            if (key === 'toJSON') continue;
+            try {
+                plain[key] = toSafeValue(value[key], seen);
+            } catch (e) {
+                plain[key] = '[Unreadable]';
+            }
+        }
+        return plain;
+    }
+
+    // Helper to safely stringify values
+    function safeStringify(obj) {
+        return JSON.stringify(toSafeValue(obj, new WeakSet()));
+    }
+
+    // Normalize log type for consistency (e.g., 'warn' to 'warning')
+    function normalizeType(type) {
+        return type === 'warn' ? 'warning' : type;
+    }
+
+    // Determine if a log type should be captured based on configured levels
+    function shouldCapture(type) {
+        return captureTypes.includes(normalizeType(type));
+    }
+
+    // Batch and send logs
+    function flushLogs() {
+        if (logQueue.length === 0) return;
+
+        const batch = logQueue.splice(0, logQueue.length);
+
+        fetch(ENDPOINT, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify({ logs: batch })
+        }).catch(err => {
+            // Silently fail to avoid infinite loops
+            originalConsole.error('Failed to send logs:', err);
+        });
+    }
+
+    // Debounced flush (100ms)
+    function scheduleFlush() {
+        if (flushTimeout) clearTimeout(flushTimeout);
+        flushTimeout = setTimeout(flushLogs, 100);
+    }
+
+    // Intercept console methods
+    ['log', 'debug', 'info', 'error', 'warn', 'table'].forEach(method => {
+        console[method] = function(...args) {
+            // Call original method
+            originalConsole[method].apply(console, args);
+
+            // Capture log data
+            try {
+                if (!shouldCapture(method)) {
+                    return;
+                }
+
+                logQueue.push({
+                    type: method,
+                    timestamp: new Date().toISOString(),
+                    data: args.map(arg => {
+                        try {
+                            return typeof arg === 'object' ? JSON.parse(safeStringify(arg)) : arg;
+                        } catch (e) {
+                            return String(arg);
+                        }
+                    }),
+                    url: window.location.href,
+                    userAgent: navigator.userAgent
+                });
+
+                scheduleFlush();
+            } catch (e) {
+                // Fail silently
+            }
+        };
+    });
+
+    // Global error handlers for uncaught errors
+    const originalOnError = window.onerror;
+    window.onerror = function boostErrorHandler(errorMsg, url, lineNumber, colNumber, error) {
+        try {
+            if (shouldCapture('error')) {
+                logQueue.push({
+                    type: 'uncaught_error',
+                    timestamp: new Date().toISOString(),
+                    data: [{
+                        message: errorMsg,
+                        filename: url,
+                        lineno: lineNumber,
+                        colno: colNumber,
+                        error: error ? {
+                            name: error.name,
+                            message: error.message,
+                            stack: error.stack
+                        } : null
+                    }],
+                    url: window.location.href,
+                    userAgent: navigator.userAgent
+                });
+
+                scheduleFlush();
+            }
+
+        } catch (e) {
+            // Fail silently
+        }
+
+        // Call original handler if it exists
+        if (originalOnError && typeof originalOnError === 'function') {
+            return originalOnError(errorMsg, url, lineNumber, colNumber, error);
+        }
+
+        // Let the error continue to propagate
+        return false;
+    }
+    window.addEventListener('error', (event) => {
+        try {
+            if (!shouldCapture('error')) {
+                return false;
+            }
+
+            logQueue.push({
+                type: 'window_error',
+                timestamp: new Date().toISOString(),
+                data: [{
+                    message: event.message,
+                    filename: event.filename,
+                    lineno: event.lineno,
+                    colno: event.colno,
+                    error: event.error ? {
+                        name: event.error.name,
+                        message: event.error.message,
+                        stack: event.error.stack
+                    } : null
+                }],
+                url: window.location.href,
+                userAgent: navigator.userAgent
+            });
+
+            scheduleFlush();
+        } catch (e) {
+            // Fail silently
+        }
+
+        // Let the error continue to propagate
+        return false;
+    });
+    window.addEventListener('unhandledrejection', (event) => {
+        try {
+            if (!shouldCapture('error')) {
+                return false;
+            }
+
+            logQueue.push({
+                type: 'error',
+                timestamp: new Date().toISOString(),
+                data: [{
+                    message: 'Unhandled Promise Rejection',
+                    reason: toSafeValue(event.reason, new WeakSet())
+                }],
+                url: window.location.href,
+                userAgent: navigator.userAgent
+            });
+
+            scheduleFlush();
+        } catch (e) {
+            // Fail silently
+        }
+
+        // Let the rejection continue to propagate
+        return false;
+    });
+
+    // Flush on page unload
+    window.addEventListener('beforeunload', () => {
+        if (logQueue.length > 0) {
+            navigator.sendBeacon(ENDPOINT, JSON.stringify({ logs: logQueue }));
+        }
+    });
+})();
+</script>
+</head>
+<body class="py-8 print:py-0">
+    
+    <div class="no-print max-w-3xl mx-auto px-6 mb-4 flex items-center justify-between">
+        <a href="http://127.0.0.1:8000/user/orders/6"
+           class="rounded-lg border border-slate-200 bg-white text-slate-600 text-sm font-semibold px-4 py-2 hover:bg-slate-50">
+            ← Kembali ke Detail Pesanan
+        </a>
+        <button onclick="window.print()"
+                class="flex items-center gap-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold px-5 py-2">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>
+</svg>
+            Cetak / Simpan PDF
+        </button>
+    </div>
+
+    
+    <div class="invoice-sheet max-w-3xl mx-6 md:mx-auto bg-white rounded-2xl shadow print:shadow-none p-10 text-slate-900">
+        
+        <div class="flex items-start justify-between">
+            <div>
+                <div class="flex items-center gap-2">
+                    <span class="w-9 h-9 rounded-lg bg-blue-600 grid place-items-center">
+                        <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 3l9 4.5v9L12 21l-9-4.5v-9L12 3Z"/><path d="M3 7.5 12 12l9-4.5"/><path d="M12 12v9"/>
+</svg>
+                    </span>
+                    <div>
+                        <div class="font-bold text-lg tracking-tight">Lokalwear</div>
+                        <div class="text-[11px] text-slate-400">Gaya lokal, kualitas distro.</div>
+                    </div>
+                </div>
+            </div>
+            <div class="text-right">
+                <h1 class="text-3xl font-extrabold tracking-tight">INVOICE</h1>
+                <div class="text-sm font-bold text-blue-600 mt-1">#0006</div>
+                <div class="text-xs text-slate-400 mt-0.5">03 December 2026</div>
+            </div>
+        </div>
+
+        
+        <div class="mt-8 grid grid-cols-2 gap-6">
+            <div>
+                <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Ditagihkan kepada</div>
+                <div class="mt-2 text-sm">
+                    <div class="font-bold">Test User</div>
+                    <div class="text-slate-500 mt-0.5">Jl. Teknik Kimia No. 9, Kampus ITS Sukolilo, Surabaya 60111</div>
+                    <div class="text-slate-500">0899</div>
+                    <div class="text-slate-500">testuser@gmail.com</div>
+                </div>
+            </div>
+            <div class="text-right">
+                <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Status</div>
+                <div class="mt-2 flex flex-col items-end gap-1.5">
+                    <span class="rounded-full px-2 py-0.5 text-[10px] font-bold bg-emerald-100 text-emerald-700">
+    Selesai
+</span>
+                                            <span class="rounded-full bg-amber-100 text-amber-700 px-2.5 py-1 text-[10px] font-bold">Belum Bayar</span>
+                                    </div>
+            </div>
+        </div>
+
+        
+        <table class="w-full mt-8 text-sm">
+            <thead>
+                <tr class="text-left text-[10px] uppercase tracking-widest text-slate-400 border-b-2 border-slate-200">
+                    <th class="py-2.5 font-bold">Produk</th>
+                    <th class="py-2.5 font-bold text-center">Qty</th>
+                    <th class="py-2.5 font-bold text-right">Harga</th>
+                    <th class="py-2.5 font-bold text-right">Subtotal</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                                    <tr>
+                        <td class="py-3 font-semibold">&quot;Totoro&quot; Knitwear</td>
+                        <td class="py-3 text-center text-slate-500">1</td>
+                        <td class="py-3 text-right text-slate-500">Rp385.000</td>
+                        <td class="py-3 text-right font-bold">Rp385.000</td>
+                    </tr>
+                            </tbody>
+        </table>
+
+        
+        <div class="mt-4 flex justify-end">
+            <div class="w-64">
+                <div class="flex justify-between text-sm py-1.5">
+                    <span class="text-slate-500">Total Item</span>
+                    <span class="font-semibold">1 pcs</span>
+                </div>
+                <div class="flex justify-between items-center border-t-2 border-slate-200 pt-2 mt-1">
+                    <span class="font-bold">Total</span>
+                    <span class="text-xl font-extrabold text-blue-600">Rp385.000</span>
+                </div>
+            </div>
+        </div>
+
+        
+        <div class="mt-8 rounded-xl bg-slate-50 border border-slate-200 p-4 text-sm">
+            <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Pembayaran — Transfer Bank</div>
+            <div class="mt-2 grid grid-cols-3 gap-4">
+                <div>
+                    <div class="text-[11px] text-slate-400">Bank</div>
+                    <div class="font-bold">BCA</div>
+                </div>
+                <div>
+                    <div class="text-[11px] text-slate-400">No. Rekening</div>
+                    <div class="font-bold tracking-wider">0123 4567 89</div>
+                </div>
+                <div>
+                    <div class="text-[11px] text-slate-400">a.n.</div>
+                    <div class="font-bold">LOKALWEAR STORE</div>
+                </div>
+            </div>
+        </div>
+
+        
+        <div class="mt-8 pt-4 border-t border-slate-100 text-center text-xs text-slate-400">
+            Terima kasih sudah belanja di Lokalwear. Simpan invoice ini sebagai bukti pesanan.
+        </div>
+    </div>
+</body>
+</html>

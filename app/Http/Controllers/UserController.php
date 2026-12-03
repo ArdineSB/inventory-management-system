@@ -97,4 +97,15 @@ class UserController extends Controller
 
         return view('user.view_order', compact('order'));
     }
+
+    /**
+     * Invoice siap cetak milik user yang login
+     * (hanya order milik sendiri yang bisa diakses).
+     */
+    public function invoice($id)
+    {
+        $order = Order::with('items.product')->where('user_id', Auth::id())->findOrFail($id);
+
+        return view('user.invoice', compact('order'));
+    }
 }

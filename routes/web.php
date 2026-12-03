@@ -105,6 +105,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('user/orders', [UserController::class, 'my_orders'])->name('user.orders');
 
     Route::get('user/orders/{id}', [UserController::class, 'view_my_order'])->name('user.view_order');
+
+    Route::get('user/invoice/{id}', [UserController::class, 'invoice'])->name('user.invoice');
 });
 
 Route::middleware('auth')->group(function () {

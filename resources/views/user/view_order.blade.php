@@ -61,6 +61,10 @@
                class="mt-4 inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
                 ← Kembali ke Pesanan Saya
             </a>
+            <a href="{{ route('user.invoice', $order->id) }}"
+               class="mt-4 ml-2 inline-flex items-center gap-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 text-xs font-bold">
+                <x-icon name="printer" class="w-3.5 h-3.5"/> Cetak Invoice
+            </a>
         </div>
 
         <div class="lg:col-span-2 space-y-4">
