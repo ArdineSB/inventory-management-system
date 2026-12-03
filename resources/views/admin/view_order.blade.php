@@ -108,7 +108,7 @@
             <div class="mt-3 space-y-2 text-sm">
                 <div class="flex justify-between gap-4">
                     <span class="text-slate-500">Metode</span>
-                    <span class="font-semibold text-slate-900">{{ ['transfer' => 'Transfer Bank', 'cod' => 'COD (Bayar di Tempat)'][$order->payment_method] ?? '—' }}</span>
+                    <span class="font-semibold text-slate-900">{{ ['transfer' => 'Transfer Bank'][$order->payment_method] ?? '—' }}</span>
                 </div>
                 <div class="flex justify-between gap-4 items-center">
                     <span class="text-slate-500">Status Bayar</span>

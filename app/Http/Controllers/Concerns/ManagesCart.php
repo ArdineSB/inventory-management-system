@@ -80,7 +80,6 @@ trait ManagesCart
             'phone' => 'nullable',
             'email' => 'nullable|email',
             'address' => 'nullable',
-            'payment_method' => 'required|in:transfer,cod',
         ]);
 
         DB::transaction(function () use ($cart, $validated) {
@@ -95,7 +94,7 @@ trait ManagesCart
                 'phone' => $validated['phone'] ?? null,
                 'email' => $validated['email'] ?? null,
                 'address' => $validated['address'] ?? null,
-                'payment_method' => $validated['payment_method'],
+                'payment_method' => 'transfer',
                 'payment_status' => 'belum_bayar',
                 'status' => 'pending',
                 'order_date' => now()->toDateString(),

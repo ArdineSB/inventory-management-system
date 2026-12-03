@@ -39,7 +39,7 @@
                 </div>
                 <div class="flex justify-between gap-4">
                     <dt class="text-slate-500">Pembayaran</dt>
-                    <dd class="font-semibold text-slate-900">{{ ['transfer' => 'Transfer Bank', 'cod' => 'COD'][$order->payment_method] ?? '—' }}</dd>
+                    <dd class="font-semibold text-slate-900">{{ ['transfer' => 'Transfer Bank'][$order->payment_method] ?? '—' }}</dd>
                 </div>
                 <div class="flex justify-between gap-4 items-center">
                     <dt class="text-slate-500">Status Bayar</dt>
