@@ -10,7 +10,9 @@ use App\Models\Supplier;
 use App\Models\Order;
 
 Route::get('/', function () {
-    $featured = Products::where('product_quantity', '>', 0)->orderBy('id')->limit(6)->get();
+    $featured = Products::whereHas('sizes', function ($query) {
+        $query->where('quantity', '>', 0);
+    })->with('sizes')->orderBy('id')->limit(6)->get();
     $categories = Category::all();
     $categoryCounts = Products::selectRaw('category_name, COUNT(*) as total')
         ->groupBy('category_name')
@@ -67,11 +69,11 @@ Route::group(['middleware' => 'admin'], function () {
 
     Route::get('orders', [AdminController::class, 'viewOrders'])->name('admin.view_orders');
 
-    Route::get('post_orders/{id}', [AdminController::class, 'post_orders'])->name('admin.post_orders');
+    Route::get('post_orders/{id}/{size}', [AdminController::class, 'post_orders'])->name('admin.post_orders');
 
-    Route::post('update_cart_quantity/{id}', [AdminController::class, 'update_cart_quantity'])->name('admin.update_cart_quantity');
+    Route::post('update_cart_quantity/{size}', [AdminController::class, 'update_cart_quantity'])->name('admin.update_cart_quantity');
 
-    Route::get('remove_cart/{id}', [AdminController::class, 'remove_cart'])->name('admin.remove_cart');
+    Route::get('remove_cart/{size}', [AdminController::class, 'remove_cart'])->name('admin.remove_cart');
 
     Route::post('place_order', [AdminController::class, 'place_order'])->name('admin.place_order');
 
@@ -87,6 +89,12 @@ Route::group(['middleware' => 'admin'], function () {
     Route::post('cancel_order/{id}', [AdminController::class, 'cancel_order'])->name('admin.cancel_order');
 
     Route::get('export_orders', [AdminController::class, 'export_orders'])->name('admin.export_orders');
+
+    Route::get('view_stock', [AdminController::class, 'viewStock'])->name('admin.view_stock');
+
+    Route::post('restock/{id}', [AdminController::class, 'restock'])->name('admin.restock');
+
+    Route::post('add_size/{id}', [AdminController::class, 'add_size'])->name('admin.add_size');
 });
 
 Route::get('/dashboard', [UserController::class, 'Dashboard'])->middleware(['auth', 'verified'])->name('dashboard');
@@ -94,11 +102,11 @@ Route::get('/dashboard', [UserController::class, 'Dashboard'])->middleware(['aut
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('catalog', [UserController::class, 'catalog'])->name('user.catalog');
 
-    Route::get('user/post_orders/{id}', [UserController::class, 'post_orders'])->name('user.post_orders');
+    Route::get('user/post_orders/{id}/{size}', [UserController::class, 'post_orders'])->name('user.post_orders');
 
-    Route::post('user/update_cart_quantity/{id}', [UserController::class, 'update_cart_quantity'])->name('user.update_cart_quantity');
+    Route::post('user/update_cart_quantity/{size}', [UserController::class, 'update_cart_quantity'])->name('user.update_cart_quantity');
 
-    Route::get('user/remove_cart/{id}', [UserController::class, 'remove_cart'])->name('user.remove_cart');
+    Route::get('user/remove_cart/{size}', [UserController::class, 'remove_cart'])->name('user.remove_cart');
 
     Route::post('user/place_order', [UserController::class, 'place_order'])->name('user.place_order');
 

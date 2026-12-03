@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use App\Models\Category;
 use App\Models\Supplier;
 use App\Models\Products;
+use App\Models\ProductSize;
 use App\Models\Order;
 use App\Models\OrderItem;
 use Illuminate\Support\Facades\DB;
@@ -159,9 +160,7 @@ class AdminController extends Controller
         $product = new Products;
         $product->product_name = $request->product_name;
         $product->product_description = $request->product_description;
-        $product->product_quantity = $request->product_quantity;
         $product->product_price = $request->product_price;
-        $product->size = $request->size;
         $product->category_name = $request->category_name;
         $product->supplier_name = $request->supplier_name;
 
@@ -170,7 +169,18 @@ class AdminController extends Controller
             $product->product_image = $new_image_name;
         }
 
-        $saved = $product->save();
+        DB::transaction(function () use ($product, $request, $image, &$saved) {
+            $saved = $product->save();
+
+            // varian ukuran pertama — stok selanjutnya dikelola per ukuran
+            if ($saved && $request->filled('size')) {
+                ProductSize::create([
+                    'product_id' => $product->id,
+                    'size' => $request->size,
+                    'quantity' => (int) ($request->product_quantity ?? 0),
+                ]);
+            }
+        });
 
         if ($image && $saved) {
             $image->move(public_path('db_image'), $new_image_name);
@@ -181,7 +191,7 @@ class AdminController extends Controller
 
     public function viewProduct()
     {
-        $products = Products::all();
+        $products = Products::with('sizes')->get();
 
         return view('admin.view_product', compact('products'));
     }
@@ -209,9 +219,7 @@ class AdminController extends Controller
 
         $product->product_name = $request->product_name;
         $product->product_description = $request->product_description;
-        $product->product_quantity = $request->product_quantity;
         $product->product_price = $request->product_price;
-        $product->size = $request->size;
         $product->category_name = $request->category_name;
         $product->supplier_name = $request->supplier_name;
 
@@ -233,7 +241,9 @@ class AdminController extends Controller
 
     public function viewOrders()
     {
-        $products = Products::where('product_quantity', '>', 0)->get();
+        $products = Products::whereHas('sizes', function ($query) {
+            $query->where('quantity', '>', 0);
+        })->with('sizes')->get();
         $cart = session('cart', []);
         $orders = Order::all();
 
@@ -252,7 +262,7 @@ class AdminController extends Controller
         $item = OrderItem::findOrFail($id);
 
         DB::transaction(function () use ($item, $request) {
-            $product = Products::findOrFail($item->product_id);
+            $size = ProductSize::findOrFail($item->product_size_id);
 
             $new_quantity = max(1, (int) $request->quantity);
             $old_quantity = $item->quantity;
@@ -260,9 +270,9 @@ class AdminController extends Controller
             // Find the difference
             $difference = $new_quantity - $old_quantity;
 
-            // added quantity must not exceed the available stock
-            if ($difference > 0 && $difference > $product->product_quantity) {
-                $new_quantity = $old_quantity + $product->product_quantity;
+            // added quantity must not exceed the available stock of this size
+            if ($difference > 0 && $difference > $size->quantity) {
+                $new_quantity = $old_quantity + $size->quantity;
                 $difference = $new_quantity - $old_quantity;
             }
 
@@ -272,13 +282,13 @@ class AdminController extends Controller
             $item->save();
 
             if ($difference > 0) {
-                // Decrease the product quantity in the product table
-                $product->product_quantity -= $difference;
-                $product->save();
+                // Decrease the stock of this size variant
+                $size->quantity -= $difference;
+                $size->save();
             } elseif ($difference < 0) {
-                // Increase the product quantity in the product table
-                $product->product_quantity += abs($difference);
-                $product->save();
+                // Increase the stock of this size variant
+                $size->quantity += abs($difference);
+                $size->save();
             }
 
             $item->order->total = $item->order->items()->sum('subtotal');
@@ -293,11 +303,11 @@ class AdminController extends Controller
         $item = OrderItem::findOrFail($id);
 
         DB::transaction(function () use ($item) {
-            $product = Products::findOrFail($item->product_id);
+            $size = ProductSize::findOrFail($item->product_size_id);
 
-            // return the ordered quantity back to the product stock
-            $product->product_quantity += $item->quantity;
-            $product->save();
+            // return the ordered quantity back to this size variant stock
+            $size->quantity += $item->quantity;
+            $size->save();
 
             $order = $item->order;
 
@@ -370,11 +380,11 @@ class AdminController extends Controller
 
         DB::transaction(function () use ($order) {
             foreach ($order->items as $item) {
-                $product = Products::findOrFail($item->product_id);
+                $size = ProductSize::findOrFail($item->product_size_id);
 
-                // kembalikan stok item yang dibatalkan
-                $product->product_quantity += $item->quantity;
-                $product->save();
+                // kembalikan stok item yang dibatalkan ke varian ukurannya
+                $size->quantity += $item->quantity;
+                $size->save();
             }
 
             $order->status = 'dibatalkan';
@@ -382,5 +392,67 @@ class AdminController extends Controller
         });
 
         return redirect()->back()->with('status_message', 'Order #' . $order->id . ' dibatalkan. Stok item sudah dikembalikan ke gudang.');
+    }
+
+    /**
+     * Halaman Restock: daftar semua varian ukuran + stoknya,
+     * plus form tambah ukuran baru per produk.
+     */
+    public function viewStock()
+    {
+        $products = Products::with('sizes')->orderBy('product_name')->get();
+        $sizes = ProductSize::with('product')->orderBy('product_id')->orderBy('size')->get();
+
+        return view('admin.restock', compact('products', 'sizes'));
+    }
+
+    /**
+     * Tambah stok untuk satu varian ukuran (restock dari supplier).
+     */
+    public function restock(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'quantity' => 'required|integer|min:1',
+        ]);
+
+        $size = ProductSize::findOrFail($id);
+
+        DB::transaction(function () use ($size, $validated) {
+            $size->quantity += $validated['quantity'];
+            $size->save();
+        });
+
+        return redirect()->back()->with('status_message', 'Restock berhasil: +' . $validated['quantity'] . ' pcs untuk ' . $size->product->product_name . ' ukuran ' . $size->size . '.');
+    }
+
+    /**
+     * Tambah ukuran baru pada sebuah produk beserta stok awalnya.
+     */
+    public function add_size(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'size' => 'required|string|max:20',
+            'quantity' => 'required|integer|min:0',
+        ]);
+
+        $product = Products::findOrFail($id);
+
+        $exists = ProductSize::where('product_id', $product->id)
+            ->where('size', $validated['size'])
+            ->exists();
+
+        if ($exists) {
+            return redirect()->back()->with('status_error', 'Ukuran "' . $validated['size'] . '" sudah ada di produk ini — gunakan form restock untuk menambah stoknya.');
+        }
+
+        DB::transaction(function () use ($product, $validated) {
+            ProductSize::create([
+                'product_id' => $product->id,
+                'size' => $validated['size'],
+                'quantity' => $validated['quantity'],
+            ]);
+        });
+
+        return redirect()->back()->with('status_message', 'Ukuran "' . $validated['size'] . '" ditambahkan ke ' . $product->product_name . ' dengan stok ' . $validated['quantity'] . ' pcs.');
     }
 }

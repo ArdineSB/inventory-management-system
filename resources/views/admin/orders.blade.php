@@ -1,7 +1,7 @@
 @extends('layout.admin')
 
 @section('title', 'Orders')
-@section('subtitle', 'Buat pesanan baru — klik produk untuk menambah')
+@section('subtitle', 'Buat pesanan baru — pilih ukuran untuk menambah')
 
 @section('content')
     @if (session('order_message'))
@@ -16,31 +16,40 @@
         <div class="lg:col-span-2">
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
                 @foreach ($products as $product)
-                    <a href="{{ route('admin.post_orders', $product->id) }}"
-                       class="group bg-white rounded-xl border border-slate-200 overflow-hidden hover:border-blue-400 hover:shadow-md transition">
+                    <div class="group bg-white rounded-xl border border-slate-200 overflow-hidden hover:border-blue-400 hover:shadow-md transition">
                         <div class="relative h-28 bg-slate-200 grid place-items-center overflow-hidden">
                             @if ($product->product_image)
                                 <img src="{{ asset('db_image/' . $product->product_image) }}" alt="{{ $product->product_name }}"
                                      class="h-full w-full object-cover group-hover:scale-105 transition">
                             @else
-                                <span class="text-3xl text-slate-400">🖼️</span>
+                                <x-icon name="package" class="w-8 h-8 text-slate-400"/>
                             @endif
                             <span class="absolute top-2 right-2 rounded-full px-2 py-0.5 text-[10px] font-bold
-                                {{ $product->product_quantity >= 6 ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700' }}">
-                                Stok {{ $product->product_quantity }}
+                                {{ $product->total_stock >= 6 ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700' }}">
+                                Stok {{ $product->total_stock }}
                             </span>
                         </div>
                         <div class="p-3">
                             <div class="text-sm font-semibold text-slate-900 truncate">{{ $product->product_name }}</div>
-                            <div class="text-xs text-slate-500">
-                                {{ $product->category_name }}
-                                @if ($product->size)
-                                    <span class="mx-1">·</span> {{ $product->size }}
-                                @endif
-                            </div>
+                            <div class="text-xs text-slate-500">{{ $product->category_name }}</div>
                             <div class="mt-1 text-sm font-bold text-blue-600">Rp{{ number_format($product->product_price, 0, ',', '.') }}</div>
+                            <div class="mt-2.5 flex flex-wrap gap-1.5">
+                                @foreach ($product->sizes->sortBy('id') as $size)
+                                    @if ($size->quantity > 0)
+                                        <a href="{{ route('admin.post_orders', [$product->id, $size->id]) }}"
+                                           title="Tambah {{ $size->size }} (stok {{ $size->quantity }})"
+                                           class="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-bold text-slate-700 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 transition">
+                                            {{ $size->size }} <span class="text-slate-400">({{ $size->quantity }})</span>
+                                        </a>
+                                    @else
+                                        <span class="rounded-lg border border-slate-100 bg-slate-50 px-2 py-1 text-[11px] font-bold text-slate-300 line-through cursor-not-allowed">
+                                            {{ $size->size }} (0)
+                                        </span>
+                                    @endif
+                                @endforeach
+                            </div>
                         </div>
-                    </a>
+                    </div>
                 @endforeach
             </div>
         </div>
@@ -64,19 +73,22 @@
             @else
                 @php $grand_total = 0; @endphp
                 <div class="mt-3 divide-y divide-slate-100">
-                    @foreach ($cart as $product_id => $item)
+                    @foreach ($cart as $item)
                         @php
                             $total_price = $item['quantity'] * $item['price'];
                             $grand_total += $total_price;
                         @endphp
                         <div class="py-3">
                             <div class="flex items-start justify-between gap-2">
-                                <span class="text-sm font-medium text-slate-900">{{ $item['product_name'] }}</span>
-                                <a href="{{ route('admin.remove_cart', $product_id) }}"
+                                <div>
+                                    <span class="text-sm font-medium text-slate-900">{{ $item['product_name'] }}</span>
+                                    <span class="ml-1.5 rounded-md bg-blue-50 text-blue-700 text-[10px] font-bold px-1.5 py-0.5">{{ $item['size_name'] }}</span>
+                                </div>
+                                <a href="{{ route('admin.remove_cart', $item['size_id']) }}"
                                    class="text-slate-300 hover:text-red-500 text-sm" title="Remove">✕</a>
                             </div>
                             <div class="mt-1.5 flex items-center justify-between">
-                                <form action="{{ route('admin.update_cart_quantity', $product_id) }}" method="POST"
+                                <form action="{{ route('admin.update_cart_quantity', $item['size_id']) }}" method="POST"
                                       class="flex items-center gap-1">
                                     @csrf
                                     <button type="button" onclick="this.form.quantity.stepDown()"

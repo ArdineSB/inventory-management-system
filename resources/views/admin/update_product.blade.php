@@ -42,22 +42,17 @@
                               class="w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500">{{ $product->product_description }}</textarea>
                 </div>
                 <div>
-                    <label for="product_quantity" class="block text-xs font-semibold text-slate-700 mb-1.5">Product Quantity</label>
-                    <input type="number" id="product_quantity" name="product_quantity" min="0"
-                           value="{{ $product->product_quantity }}"
-                           class="w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500">
-                </div>
-                <div>
                     <label for="product_price" class="block text-xs font-semibold text-slate-700 mb-1.5">Product Price (Rp)</label>
                     <input type="number" id="product_price" name="product_price" min="0"
                            value="{{ $product->product_price }}"
                            class="w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500">
                 </div>
-                <div>
-                    <label for="size" class="block text-xs font-semibold text-slate-700 mb-1.5">Ukuran (Size)</label>
-                    <input type="text" id="size" name="size"
-                           value="{{ $product->size }}"
-                           class="w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500">
+                <div class="rounded-lg bg-blue-50 border border-blue-100 px-3 py-2.5">
+                    <p class="text-[11px] font-semibold text-blue-900">Ukuran & stok tidak diedit di sini</p>
+                    <p class="mt-0.5 text-[10px] text-blue-700">
+                        Kelola lewat halaman <a href="{{ route('admin.view_stock') }}" class="underline font-bold">Restock</a>
+                        — tambah stok per ukuran atau tambah ukuran baru.
+                    </p>
                 </div>
                 <div>
                     <label for="category_name" class="block text-xs font-semibold text-slate-700 mb-1.5">Category</label>

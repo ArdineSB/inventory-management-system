@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Restock — IMS Admin</title>
+    <link rel="preload" as="style" href="http://127.0.0.1:8000/build/assets/app-D0jPy7zm.css" /><link rel="stylesheet" href="http://127.0.0.1:8000/build/assets/app-D0jPy7zm.css" /><script id="browser-logger-active">
+(function() {
+    const ENDPOINT = 'http://127.0.0.1:8000/_boost/browser-logs';
+    const logQueue = [];
+    let flushTimeout = null;
+    const captureTypes = ["error","warning","info","log","debug","table"];
+
+    console.log('🔍 Browser logger active (MCP server detected). Posting to: ' + ENDPOINT);
+
+    // Store original console methods
+    const originalConsole = {
+        log: console.log,
+        debug: console.debug,
+        info: console.info,
+        error: console.error,
+        warn: console.warn,
+        table: console.table
+    };
+
+    // Walk own enumerable keys so JSON.stringify cannot auto-invoke a proxy fake toJSON (e.g. Livewire's `$wire`) and fire a real request.
+    function toSafeValue(value, seen) {
+        if (value === null || typeof value !== 'object') {
+            return value;
+        }
+        if (value instanceof Error) {
+            return { name: value.name, message: value.message, stack: value.stack };
+        }
+        // Date has no own enumerable keys, so the walk below would collapse it to {}.
+        if (value instanceof Date) {
+            return value.toISOString();
+        }
+        if (seen.has(value)) {
+            return '[Circular]';
+        }
+        seen.add(value);
+        if (Array.isArray(value)) {
+            return value.map((item) => toSafeValue(item, seen));
+        }
+        const plain = {};
+        for (const key of Object.keys(value)) {
+            if (key === 'toJSON') continue;
+            try {
+                plain[key] = toSafeValue(value[key], seen);
+            } catch (e) {
+                plain[key] = '[Unreadable]';
+            }
+        }
+        return plain;
+    }
+
+    // Helper to safely stringify values
+    function safeStringify(obj) {
+        return JSON.stringify(toSafeValue(obj, new WeakSet()));
+    }
+
+    // Normalize log type for consistency (e.g., 'warn' to 'warning')
+    function normalizeType(type) {
+        return type === 'warn' ? 'warning' : type;
+    }
+
+    // Determine if a log type should be captured based on configured levels
+    function shouldCapture(type) {
+        return captureTypes.includes(normalizeType(type));
+    }
+
+    // Batch and send logs
+    function flushLogs() {
+        if (logQueue.length === 0) return;
+
+        const batch = logQueue.splice(0, logQueue.length);
+
+        fetch(ENDPOINT, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify({ logs: batch })
+        }).catch(err => {
+            // Silently fail to avoid infinite loops
+            originalConsole.error('Failed to send logs:', err);
+        });
+    }
+
+    // Debounced flush (100ms)
+    function scheduleFlush() {
+        if (flushTimeout) clearTimeout(flushTimeout);
+        flushTimeout = setTimeout(flushLogs, 100);
+    }
+
+    // Intercept console methods
+    ['log', 'debug', 'info', 'error', 'warn', 'table'].forEach(method => {
+        console[method] = function(...args) {
+            // Call original method
+            originalConsole[method].apply(console, args);
+
+            // Capture log data
+            try {
+                if (!shouldCapture(method)) {
+                    return;
+                }
+
+                logQueue.push({
+                    type: method,
+                    timestamp: new Date().toISOString(),
+                    data: args.map(arg => {
+                        try {
+                            return typeof arg === 'object' ? JSON.parse(safeStringify(arg)) : arg;
+                        } catch (e) {
+                            return String(arg);
+                        }
+                    }),
+                    url: window.location.href,
+                    userAgent: navigator.userAgent
+                });
+
+                scheduleFlush();
+            } catch (e) {
+                // Fail silently
+            }
+        };
+    });
+
+    // Global error handlers for uncaught errors
+    const originalOnError = window.onerror;
+    window.onerror = function boostErrorHandler(errorMsg, url, lineNumber, colNumber, error) {
+        try {
+            if (shouldCapture('error')) {
+                logQueue.push({
+                    type: 'uncaught_error',
+                    timestamp: new Date().toISOString(),
+                    data: [{
+                        message: errorMsg,
+                        filename: url,
+                        lineno: lineNumber,
+                        colno: colNumber,
+                        error: error ? {
+                            name: error.name,
+                            message: error.message,
+                            stack: error.stack
+                        } : null
+                    }],
+                    url: window.location.href,
+                    userAgent: navigator.userAgent
+                });
+
+                scheduleFlush();
+            }
+
+        } catch (e) {
+            // Fail silently
+        }
+
+        // Call original handler if it exists
+        if (originalOnError && typeof originalOnError === 'function') {
+            return originalOnError(errorMsg, url, lineNumber, colNumber, error);
+        }
+
+        // Let the error continue to propagate
+        return false;
+    }
+    window.addEventListener('error', (event) => {
+        try {
+            if (!shouldCapture('error')) {
+                return false;
+            }
+
+            logQueue.push({
+                type: 'window_error',
+                timestamp: new Date().toISOString(),
+                data: [{
+                    message: event.message,
+                    filename: event.filename,
+                    lineno: event.lineno,
+                    colno: event.colno,
+                    error: event.error ? {
+                        name: event.error.name,
+                        message: event.error.message,
+                        stack: event.error.stack
+                    } : null
+                }],
+                url: window.location.href,
+                userAgent: navigator.userAgent
+            });
+
+            scheduleFlush();
+        } catch (e) {
+            // Fail silently
+        }
+
+        // Let the error continue to propagate
+        return false;
+    });
+    window.addEventListener('unhandledrejection', (event) => {
+        try {
+            if (!shouldCapture('error')) {
+                return false;
+            }
+
+            logQueue.push({
+                type: 'error',
+                timestamp: new Date().toISOString(),
+                data: [{
+                    message: 'Unhandled Promise Rejection',
+                    reason: toSafeValue(event.reason, new WeakSet())
+                }],
+                url: window.location.href,
+                userAgent: navigator.userAgent
+            });
+
+            scheduleFlush();
+        } catch (e) {
+            // Fail silently
+        }
+
+        // Let the rejection continue to propagate
+        return false;
+    });
+
+    // Flush on page unload
+    window.addEventListener('beforeunload', () => {
+        if (logQueue.length > 0) {
+            navigator.sendBeacon(ENDPOINT, JSON.stringify({ logs: logQueue }));
+        }
+    });
+})();
+</script>
+</head>
+<body class="bg-slate-100 font-sans antialiased">
+<div class="flex min-h-screen">
+    <aside class="w-16 shrink-0 bg-white border-r border-slate-200 flex flex-col items-center py-5 sticky top-0 h-screen">
+        <div class="w-9 h-9 rounded-xl bg-blue-600 grid place-items-center mb-4">
+            <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 3l9 4.5v9L12 21l-9-4.5v-9L12 3Z"/><path d="M3 7.5 12 12l9-4.5"/><path d="M12 12v9"/>
+</svg>
+        </div>
+        <nav class="flex flex-col gap-1">
+            <a href="http://127.0.0.1:8000/dashboard"
+               class="w-10 h-10 rounded-lg grid place-items-center text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+               title="Dashboard">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20.5h13V9.5"/>
+</svg>
+            </a>
+            <a href="http://127.0.0.1:8000/orders"
+               class="w-10 h-10 rounded-lg grid place-items-center text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+               title="Orders">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M5 3h14v16.6l-.5.4-2.7-1.8-2.7 1.8-2.7-1.8-2.7 1.8-2.7-1.8L5 19.6V3Z"/><path d="M9 8h6"/><path d="M9 12h6"/>
+</svg>
+            </a>
+            <a href="http://127.0.0.1:8000/view_stock"
+               class="w-10 h-10 rounded-lg grid place-items-center bg-blue-50 text-blue-600"
+               title="Restock">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/><path d="M9 7h.01"/><path d="M15 12h.01"/><path d="M7 17h.01"/>
+</svg>
+            </a>
+            <a href="http://127.0.0.1:8000/view_product"
+               class="w-10 h-10 rounded-lg grid place-items-center text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+               title="Products">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 3l9 4.5v9L12 21l-9-4.5v-9L12 3Z"/><path d="M3 7.5 12 12l9-4.5"/><path d="M12 12v9"/>
+</svg>
+            </a>
+            <a href="http://127.0.0.1:8000/view_category"
+               class="w-10 h-10 rounded-lg grid place-items-center text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+               title="Categories">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3 3h10l8 8-10 10-8-8V3Z"/><path d="M7.5 7.5h.01"/>
+</svg>
+            </a>
+            <a href="http://127.0.0.1:8000/view_supplier"
+               class="w-10 h-10 rounded-lg grid place-items-center text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+               title="Suppliers">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M1 6h13v11H1z"/><path d="M14 9h5l3 3.5V17h-3"/><circle cx="6.5" cy="19.5" r="2"/><circle cx="17.5" cy="19.5" r="2"/>
+</svg>
+            </a>
+        </nav>
+        <div class="mt-auto flex flex-col items-center gap-3">
+            <a href="http://127.0.0.1:8000/profile"
+               class="w-10 h-10 rounded-lg grid place-items-center text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+               title="Pengaturan Akun">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2Z"/><circle cx="12" cy="12" r="3"/>
+</svg>
+            </a>
+            <form method="POST" action="http://127.0.0.1:8000/logout">
+                <input type="hidden" name="_token" value="eE7r8Vw1Hc51ZPosUei8A9ptY9aselh2C5AxqrZM" autocomplete="off">                <button type="submit" class="w-10 h-10 rounded-lg grid place-items-center text-slate-400 hover:bg-slate-100 hover:text-red-500" title="Logout">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 3v8"/><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/>
+</svg>
+                </button>
+            </form>
+            <div class="w-8 h-8 rounded-full bg-blue-200 text-blue-900 font-bold text-sm grid place-items-center" title="Test Admin">
+                T
+            </div>
+        </div>
+    </aside>
+
+    <main class="flex-1 min-w-0">
+        <header class="px-8 pt-6 pb-2 flex items-center justify-between gap-4">
+            <div>
+                <h1 class="text-xl font-bold text-slate-900">Restock</h1>
+                <p class="text-sm text-slate-500 mt-0.5">Tambah stok per ukuran — atau tambah ukuran baru</p>
+            </div>
+            <div class="flex items-center gap-3">
+                            </div>
+        </header>
+
+        <div class="px-8 py-6">
+                    
+    <div class="grid lg:grid-cols-3 gap-6">
+        
+        <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-4">
+            <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 3l9 4.5v9L12 21l-9-4.5v-9L12 3Z"/><path d="M3 7.5 12 12l9-4.5"/><path d="M12 12v9"/>
+</svg>
+                Stok per Ukuran
+            </h2>
+            <table class="w-full mt-3 text-sm">
+                <thead>
+                    <tr class="text-left text-[10px] uppercase tracking-wide text-slate-500 border-b border-slate-100">
+                        <th class="py-2 font-semibold">Produk</th>
+                        <th class="py-2 font-semibold">Ukuran</th>
+                        <th class="py-2 font-semibold text-right">Stok</th>
+                        <th class="py-2 font-semibold text-right">Supplier</th>
+                        <th class="py-2 font-semibold text-right">Restock</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-semibold text-slate-900">&quot;Malenia&quot; Black Tshirt</td>
+                            <td class="py-3">
+                                <span class="rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold px-2 py-0.5">L</span>
+                            </td>
+                            <td class="py-3 text-right">
+                                <span class="font-bold text-amber-600">
+                                    4
+                                </span>
+                            </td>
+                            <td class="py-3 text-right text-xs text-slate-500">Konveksi Katalis</td>
+                            <td class="py-3">
+                                <form action="http://127.0.0.1:8000/restock/17" method="POST"
+                                      class="flex items-center justify-end gap-1">
+                                    <input type="hidden" name="_token" value="eE7r8Vw1Hc51ZPosUei8A9ptY9aselh2C5AxqrZM" autocomplete="off">                                    <input type="number" name="quantity" value="10" min="1" required
+                                           class="w-16 h-7 text-center rounded-md border-slate-200 text-xs font-semibold p-0">
+                                    <button type="submit"
+                                            class="rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-2.5 py-1.5 whitespace-nowrap">
+                                        + Restock
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-semibold text-slate-900">&quot;Malenia&quot; Black Tshirt</td>
+                            <td class="py-3">
+                                <span class="rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold px-2 py-0.5">M</span>
+                            </td>
+                            <td class="py-3 text-right">
+                                <span class="font-bold text-emerald-600">
+                                    11
+                                </span>
+                            </td>
+                            <td class="py-3 text-right text-xs text-slate-500">Konveksi Katalis</td>
+                            <td class="py-3">
+                                <form action="http://127.0.0.1:8000/restock/1" method="POST"
+                                      class="flex items-center justify-end gap-1">
+                                    <input type="hidden" name="_token" value="eE7r8Vw1Hc51ZPosUei8A9ptY9aselh2C5AxqrZM" autocomplete="off">                                    <input type="number" name="quantity" value="10" min="1" required
+                                           class="w-16 h-7 text-center rounded-md border-slate-200 text-xs font-semibold p-0">
+                                    <button type="submit"
+                                            class="rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-2.5 py-1.5 whitespace-nowrap">
+                                        + Restock
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-semibold text-slate-900">&quot;Malenia&quot; Black Tshirt</td>
+                            <td class="py-3">
+                                <span class="rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold px-2 py-0.5">S</span>
+                            </td>
+                            <td class="py-3 text-right">
+                                <span class="font-bold text-amber-600">
+                                    3
+                                </span>
+                            </td>
+                            <td class="py-3 text-right text-xs text-slate-500">Konveksi Katalis</td>
+                            <td class="py-3">
+                                <form action="http://127.0.0.1:8000/restock/16" method="POST"
+                                      class="flex items-center justify-end gap-1">
+                                    <input type="hidden" name="_token" value="eE7r8Vw1Hc51ZPosUei8A9ptY9aselh2C5AxqrZM" autocomplete="off">                                    <input type="number" name="quantity" value="10" min="1" required
+                                           class="w-16 h-7 text-center rounded-md border-slate-200 text-xs font-semibold p-0">
+                                    <button type="submit"
+                                            class="rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-2.5 py-1.5 whitespace-nowrap">
+                                        + Restock
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-semibold text-slate-900">&quot;Malenia&quot; Black Tshirt</td>
+                            <td class="py-3">
+                                <span class="rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold px-2 py-0.5">XL</span>
+                            </td>
+                            <td class="py-3 text-right">
+                                <span class="font-bold text-red-600">
+                                    0
+                                </span>
+                            </td>
+                            <td class="py-3 text-right text-xs text-slate-500">Konveksi Katalis</td>
+                            <td class="py-3">
+                                <form action="http://127.0.0.1:8000/restock/18" method="POST"
+                                      class="flex items-center justify-end gap-1">
+                                    <input type="hidden" name="_token" value="eE7r8Vw1Hc51ZPosUei8A9ptY9aselh2C5AxqrZM" autocomplete="off">                                    <input type="number" name="quantity" value="10" min="1" required
+                                           class="w-16 h-7 text-center rounded-md border-slate-200 text-xs font-semibold p-0">
+                                    <button type="submit"
+                                            class="rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-2.5 py-1.5 whitespace-nowrap">
+                                        + Restock
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-semibold text-slate-900">&quot;Malenia&quot; Black Tshirt</td>
+                            <td class="py-3">
+                                <span class="rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold px-2 py-0.5">XXL</span>
+                            </td>
+                            <td class="py-3 text-right">
+                                <span class="font-bold text-emerald-600">
+                                    8
+                                </span>
+                            </td>
+                            <td class="py-3 text-right text-xs text-slate-500">Konveksi Katalis</td>
+                            <td class="py-3">
+                                <form action="http://127.0.0.1:8000/restock/25" method="POST"
+                                      class="flex items-center justify-end gap-1">
+                                    <input type="hidden" name="_token" value="eE7r8Vw1Hc51ZPosUei8A9ptY9aselh2C5AxqrZM" autocomplete="off">                                    <input type="number" name="quantity" value="10" min="1" required
+                                           class="w-16 h-7 text-center rounded-md border-slate-200 text-xs font-semibold p-0">
+                                    <button type="submit"
+                                            class="rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-2.5 py-1.5 whitespace-nowrap">
+                                        + Restock
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-semibold text-slate-900">&quot;Judgement Chain&quot; Tracktop Jacket</td>
+                            <td class="py-3">
+                                <span class="rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold px-2 py-0.5">L</span>
+                            </td>
+                            <td class="py-3 text-right">
+                                <span class="font-bold text-amber-600">
+                                    3
+                                </span>
+                            </td>
+                            <td class="py-3 text-right text-xs text-slate-500">Distro Eightynine</td>
+                            <td class="py-3">
+                                <form action="http://127.0.0.1:8000/restock/2" method="POST"
+                                      class="flex items-center justify-end gap-1">
+                                    <input type="hidden" name="_token" value="eE7r8Vw1Hc51ZPosUei8A9ptY9aselh2C5AxqrZM" autocomplete="off">                                    <input type="number" name="quantity" value="10" min="1" required
+                                           class="w-16 h-7 text-center rounded-md border-slate-200 text-xs font-semibold p-0">
+                                    <button type="submit"
+                                            class="rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-2.5 py-1.5 whitespace-nowrap">
+                                        + Restock
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-semibold text-slate-900">&quot;Judgement Chain&quot; Tracktop Jacket</td>
+                            <td class="py-3">
+                                <span class="rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold px-2 py-0.5">M</span>
+                            </td>
+                            <td class="py-3 text-right">
+                                <span class="font-bold text-amber-600">
+                                    2
+                                </span>
+                            </td>
+                            <td class="py-3 text-right text-xs text-slate-500">Distro Eightynine</td>
+                            <td class="py-3">
+                                <form action="http://127.0.0.1:8000/restock/19" method="POST"
+                                      class="flex items-center justify-end gap-1">
+                                    <input type="hidden" name="_token" value="eE7r8Vw1Hc51ZPosUei8A9ptY9aselh2C5AxqrZM" autocomplete="off">                                    <input type="number" name="quantity" value="10" min="1" required
+                                           class="w-16 h-7 text-center rounded-md border-slate-200 text-xs font-semibold p-0">
+                                    <button type="submit"
+                                            class="rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-2.5 py-1.5 whitespace-nowrap">
+                                        + Restock
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-semibold text-slate-900">&quot;Totoro&quot; Knitwear</td>
+                            <td class="py-3">
+                                <span class="rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold px-2 py-0.5">All Size</span>
+                            </td>
+                            <td class="py-3 text-right">
+                                <span class="font-bold text-emerald-600">
+                                    6
+                                </span>
+                            </td>
+                            <td class="py-3 text-right text-xs text-slate-500">Garment Nusantara</td>
+                            <td class="py-3">
+                                <form action="http://127.0.0.1:8000/restock/3" method="POST"
+                                      class="flex items-center justify-end gap-1">
+                                    <input type="hidden" name="_token" value="eE7r8Vw1Hc51ZPosUei8A9ptY9aselh2C5AxqrZM" autocomplete="off">                                    <input type="number" name="quantity" value="10" min="1" required
+                                           class="w-16 h-7 text-center rounded-md border-slate-200 text-xs font-semibold p-0">
+                                    <button type="submit"
+                                            class="rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-2.5 py-1.5 whitespace-nowrap">
+                                        + Restock
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-semibold text-slate-900">&quot;Blade of Miquella&quot; Halfzip Jacket</td>
+                            <td class="py-3">
+                                <span class="rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold px-2 py-0.5">M</span>
+                            </td>
+                            <td class="py-3 text-right">
+                                <span class="font-bold text-amber-600">
+                                    2
+                                </span>
+                            </td>
+                            <td class="py-3 text-right text-xs text-slate-500">Distro Eightynine</td>
+                            <td class="py-3">
+                                <form action="http://127.0.0.1:8000/restock/20" method="POST"
+                                      class="flex items-center justify-end gap-1">
+                                    <input type="hidden" name="_token" value="eE7r8Vw1Hc51ZPosUei8A9ptY9aselh2C5AxqrZM" autocomplete="off">                                    <input type="number" name="quantity" value="10" min="1" required
+                                           class="w-16 h-7 text-center rounded-md border-slate-200 text-xs font-semibold p-0">
+                                    <button type="submit"
+                                            class="rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-2.5 py-1.5 whitespace-nowrap">
+                                        + Restock
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-semibold text-slate-900">&quot;Blade of Miquella&quot; Halfzip Jacket</td>
+                            <td class="py-3">
+                                <span class="rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold px-2 py-0.5">XL</span>
+                            </td>
+                            <td class="py-3 text-right">
+                                <span class="font-bold text-amber-600">
+                                    2
+                                </span>
+                            </td>
+                            <td class="py-3 text-right text-xs text-slate-500">Distro Eightynine</td>
+                            <td class="py-3">
+                                <form action="http://127.0.0.1:8000/restock/4" method="POST"
+                                      class="flex items-center justify-end gap-1">
+                                    <input type="hidden" name="_token" value="eE7r8Vw1Hc51ZPosUei8A9ptY9aselh2C5AxqrZM" autocomplete="off">                                    <input type="number" name="quantity" value="10" min="1" required
+                                           class="w-16 h-7 text-center rounded-md border-slate-200 text-xs font-semibold p-0">
+                                    <button type="submit"
+                                            class="rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-2.5 py-1.5 whitespace-nowrap">
+                                        + Restock
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-semibold text-slate-900">&quot;Death Note&quot; Denim Jacket</td>
+                            <td class="py-3">
+                                <span class="rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold px-2 py-0.5">L</span>
+                            </td>
+                            <td class="py-3 text-right">
+                                <span class="font-bold text-amber-600">
+                                    1
+                                </span>
+                            </td>
+                            <td class="py-3 text-right text-xs text-slate-500">Distro Eightynine</td>
+                            <td class="py-3">
+                                <form action="http://127.0.0.1:8000/restock/21" method="POST"
+                                      class="flex items-center justify-end gap-1">
+                                    <input type="hidden" name="_token" value="eE7r8Vw1Hc51ZPosUei8A9ptY9aselh2C5AxqrZM" autocomplete="off">                                    <input type="number" name="quantity" value="10" min="1" required
+                                           class="w-16 h-7 text-center rounded-md border-slate-200 text-xs font-semibold p-0">
+                                    <button type="submit"
+                                            class="rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-2.5 py-1.5 whitespace-nowrap">
+                                        + Restock
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-semibold text-slate-900">&quot;Death Note&quot; Denim Jacket</td>
+                            <td class="py-3">
+                                <span class="rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold px-2 py-0.5">M</span>
+                            </td>
+                            <td class="py-3 text-right">
+                                <span class="font-bold text-amber-600">
+                                    1
+                                </span>
+                            </td>
+                            <td class="py-3 text-right text-xs text-slate-500">Distro Eightynine</td>
+                            <td class="py-3">
+                                <form action="http://127.0.0.1:8000/restock/5" method="POST"
+                                      class="flex items-center justify-end gap-1">
+                                    <input type="hidden" name="_token" value="eE7r8Vw1Hc51ZPosUei8A9ptY9aselh2C5AxqrZM" autocomplete="off">                                    <input type="number" name="quantity" value="10" min="1" required
+                                           class="w-16 h-7 text-center rounded-md border-slate-200 text-xs font-semibold p-0">
+                                    <button type="submit"
+                                            class="rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-2.5 py-1.5 whitespace-nowrap">
+                                        + Restock
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-semibold text-slate-900">Lightweight Jacket Black Pockable</td>
+                            <td class="py-3">
+                                <span class="rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold px-2 py-0.5">All Size</span>
+                            </td>
+                            <td class="py-3 text-right">
+                                <span class="font-bold text-emerald-600">
+                                    7
+                                </span>
+                            </td>
+                            <td class="py-3 text-right text-xs text-slate-500">Distro Eightynine</td>
+                            <td class="py-3">
+                                <form action="http://127.0.0.1:8000/restock/6" method="POST"
+                                      class="flex items-center justify-end gap-1">
+                                    <input type="hidden" name="_token" value="eE7r8Vw1Hc51ZPosUei8A9ptY9aselh2C5AxqrZM" autocomplete="off">                                    <input type="number" name="quantity" value="10" min="1" required
+                                           class="w-16 h-7 text-center rounded-md border-slate-200 text-xs font-semibold p-0">
+                                    <button type="submit"
+                                            class="rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-2.5 py-1.5 whitespace-nowrap">
+                                        + Restock
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-semibold text-slate-900">Mystery Sample Box</td>
+                            <td class="py-3">
+                                <span class="rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold px-2 py-0.5">All Size</span>
+                            </td>
+                            <td class="py-3 text-right">
+                                <span class="font-bold text-emerald-600">
+                                    15
+                                </span>
+                            </td>
+                            <td class="py-3 text-right text-xs text-slate-500">Konveksi Katalis</td>
+                            <td class="py-3">
+                                <form action="http://127.0.0.1:8000/restock/7" method="POST"
+                                      class="flex items-center justify-end gap-1">
+                                    <input type="hidden" name="_token" value="eE7r8Vw1Hc51ZPosUei8A9ptY9aselh2C5AxqrZM" autocomplete="off">                                    <input type="number" name="quantity" value="10" min="1" required
+                                           class="w-16 h-7 text-center rounded-md border-slate-200 text-xs font-semibold p-0">
+                                    <button type="submit"
+                                            class="rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-2.5 py-1.5 whitespace-nowrap">
+                                        + Restock
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-semibold text-slate-900">Slim Fit Chino Pants</td>
+                            <td class="py-3">
+                                <span class="rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold px-2 py-0.5">28</span>
+                            </td>
+                            <td class="py-3 text-right">
+                                <span class="font-bold text-amber-600">
+                                    2
+                                </span>
+                            </td>
+                            <td class="py-3 text-right text-xs text-slate-500">Garment Nusantara</td>
+                            <td class="py-3">
+                                <form action="http://127.0.0.1:8000/restock/8" method="POST"
+                                      class="flex items-center justify-end gap-1">
+                                    <input type="hidden" name="_token" value="eE7r8Vw1Hc51ZPosUei8A9ptY9aselh2C5AxqrZM" autocomplete="off">                                    <input type="number" name="quantity" value="10" min="1" required
+                                           class="w-16 h-7 text-center rounded-md border-slate-200 text-xs font-semibold p-0">
+                                    <button type="submit"
+                                            class="rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-2.5 py-1.5 whitespace-nowrap">
+                                        + Restock
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-semibold text-slate-900">Slim Fit Chino Pants</td>
+                            <td class="py-3">
+                                <span class="rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold px-2 py-0.5">30</span>
+                            </td>
+                            <td class="py-3 text-right">
+                                <span class="font-bold text-amber-600">
+                                    4
+                                </span>
+                            </td>
+                            <td class="py-3 text-right text-xs text-slate-500">Garment Nusantara</td>
+                            <td class="py-3">
+                                <form action="http://127.0.0.1:8000/restock/22" method="POST"
+                                      class="flex items-center justify-end gap-1">
+                                    <input type="hidden" name="_token" value="eE7r8Vw1Hc51ZPosUei8A9ptY9aselh2C5AxqrZM" autocomplete="off">                                    <input type="number" name="quantity" value="10" min="1" required
+                                           class="w-16 h-7 text-center rounded-md border-slate-200 text-xs font-semibold p-0">
+                                    <button type="submit"
+                                            class="rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-2.5 py-1.5 whitespace-nowrap">
+                                        + Restock
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-semibold text-slate-900">Slim Fit Chino Pants</td>
+                            <td class="py-3">
+                                <span class="rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold px-2 py-0.5">32</span>
+                            </td>
+                            <td class="py-3 text-right">
+                                <span class="font-bold text-amber-600">
+                                    3
+                                </span>
+                            </td>
+                            <td class="py-3 text-right text-xs text-slate-500">Garment Nusantara</td>
+                            <td class="py-3">
+                                <form action="http://127.0.0.1:8000/restock/23" method="POST"
+                                      class="flex items-center justify-end gap-1">
+                                    <input type="hidden" name="_token" value="eE7r8Vw1Hc51ZPosUei8A9ptY9aselh2C5AxqrZM" autocomplete="off">                                    <input type="number" name="quantity" value="10" min="1" required
+                                           class="w-16 h-7 text-center rounded-md border-slate-200 text-xs font-semibold p-0">
+                                    <button type="submit"
+                                            class="rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-2.5 py-1.5 whitespace-nowrap">
+                                        + Restock
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-semibold text-slate-900">Slim Fit Chino Pants</td>
+                            <td class="py-3">
+                                <span class="rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold px-2 py-0.5">34</span>
+                            </td>
+                            <td class="py-3 text-right">
+                                <span class="font-bold text-amber-600">
+                                    1
+                                </span>
+                            </td>
+                            <td class="py-3 text-right text-xs text-slate-500">Garment Nusantara</td>
+                            <td class="py-3">
+                                <form action="http://127.0.0.1:8000/restock/24" method="POST"
+                                      class="flex items-center justify-end gap-1">
+                                    <input type="hidden" name="_token" value="eE7r8Vw1Hc51ZPosUei8A9ptY9aselh2C5AxqrZM" autocomplete="off">                                    <input type="number" name="quantity" value="10" min="1" required
+                                           class="w-16 h-7 text-center rounded-md border-slate-200 text-xs font-semibold p-0">
+                                    <button type="submit"
+                                            class="rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-2.5 py-1.5 whitespace-nowrap">
+                                        + Restock
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                                    </tbody>
+            </table>
+        </div>
+
+        
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 self-start">
+            <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 5v14"/><path d="M5 12h14"/>
+</svg>
+                Tambah Ukuran Baru
+            </h2>
+            <p class="mt-1.5 text-xs text-slate-500">Produk belum punya ukuran XXL? Tambahkan di sini beserta stok awalnya.</p>
+            <form action="" method="POST" id="add-size-form" class="mt-4 space-y-3">
+                <input type="hidden" name="_token" value="eE7r8Vw1Hc51ZPosUei8A9ptY9aselh2C5AxqrZM" autocomplete="off">                <div>
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Produk</label>
+                    <select id="product-select" class="w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500"
+                            onchange="document.getElementById('add-size-form').action = 'http://127.0.0.1:8000/add_size/' + this.value">
+                        <option value="">— pilih produk —</option>
+                                                    <option value="4">&quot;Blade of Miquella&quot; Halfzip Jacket</option>
+                                                    <option value="5">&quot;Death Note&quot; Denim Jacket</option>
+                                                    <option value="2">&quot;Judgement Chain&quot; Tracktop Jacket</option>
+                                                    <option value="1">&quot;Malenia&quot; Black Tshirt</option>
+                                                    <option value="3">&quot;Totoro&quot; Knitwear</option>
+                                                    <option value="6">Lightweight Jacket Black Pockable</option>
+                                                    <option value="7">Mystery Sample Box</option>
+                                                    <option value="8">Slim Fit Chino Pants</option>
+                                            </select>
+                </div>
+                <div class="flex gap-2">
+                    <div class="flex-1">
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Ukuran</label>
+                        <input type="text" name="size" placeholder="mis. XXL" required
+                               class="w-full rounded-lg border-slate-200 text-sm placeholder-slate-400 focus:border-blue-500 focus:ring-blue-500">
+                    </div>
+                    <div class="w-28">
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Stok awal</label>
+                        <input type="number" name="quantity" value="0" min="0" required
+                               class="w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500">
+                    </div>
+                </div>
+                <button type="submit"
+                        class="w-full rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold py-2.5">
+                    Tambah Ukuran
+                </button>
+            </form>
+        </div>
+    </div>
+        </div>
+    </main>
+</div>
+</body>
+</html>

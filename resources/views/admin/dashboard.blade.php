@@ -335,24 +335,27 @@
                 @forelse ($alertProducts as $product)
                     <div class="py-3 flex items-center gap-3">
                         <div class="w-10 h-10 rounded-xl overflow-hidden bg-slate-100 shrink-0 grid place-items-center">
-                            @if ($product->product_image)
-                                <img src="{{ asset('db_image/' . $product->product_image) }}" alt="{{ $product->product_name }}"
+                            @if ($product->product?->product_image)
+                                <img src="{{ asset('db_image/' . $product->product->product_image) }}" alt="{{ $product->product->product_name }}"
                                      class="w-full h-full object-cover">
                             @else
                                 <x-icon name="package" class="w-5 h-5 text-slate-400"/>
                             @endif
                         </div>
                         <div class="min-w-0 flex-1">
-                            <div class="text-xs font-bold text-slate-900">{{ $product->product_name }}</div>
+                            <div class="text-xs font-bold text-slate-900 truncate">
+                                {{ $product->product?->product_name }}
+                                <span class="ml-1 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold px-1.5 py-0.5">{{ $product->size }}</span>
+                            </div>
                             <div class="text-[11px] text-slate-500">
-                                {{ $product->product_quantity === null || $product->product_quantity == 0 ? 'Stok habis, tidak bisa diorder' : 'Stok menipis, segera restock' }}
+                                {{ $product->quantity == 0 ? 'Stok habis, tidak bisa diorder' : 'Stok menipis, segera restock' }}
                             </div>
                         </div>
                         <div class="text-right">
-                            <span class="rounded-full px-2 py-0.5 text-[10px] font-bold {{ $product->product_quantity === null || $product->product_quantity == 0 ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700' }}">
-                                {{ $product->product_quantity === null || $product->product_quantity == 0 ? 'habis' : 'sisa ' . $product->product_quantity }}
+                            <span class="rounded-full px-2 py-0.5 text-[10px] font-bold {{ $product->quantity == 0 ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700' }}">
+                                {{ $product->quantity == 0 ? 'habis' : 'sisa ' . $product->quantity }}
                             </span>
-                            <a href="{{ route('admin.update_product', $product->id) }}" class="block mt-1 text-[10px] font-bold text-blue-600 hover:text-blue-700">Restock →</a>
+                            <a href="{{ route('admin.view_stock') }}" class="block mt-1 text-[10px] font-bold text-blue-600 hover:text-blue-700">Restock →</a>
                         </div>
                     </div>
                 @empty

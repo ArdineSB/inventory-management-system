@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard — IMS Admin</title>
+    <link rel="preload" as="style" href="http://127.0.0.1:8000/build/assets/app-D0jPy7zm.css" /><link rel="stylesheet" href="http://127.0.0.1:8000/build/assets/app-D0jPy7zm.css" /><script id="browser-logger-active">
+(function() {
+    const ENDPOINT = 'http://127.0.0.1:8000/_boost/browser-logs';
+    const logQueue = [];
+    let flushTimeout = null;
+    const captureTypes = ["error","warning","info","log","debug","table"];
+
+    console.log('🔍 Browser logger active (MCP server detected). Posting to: ' + ENDPOINT);
+
+    // Store original console methods
+    const originalConsole = {
+        log: console.log,
+        debug: console.debug,
+        info: console.info,
+        error: console.error,
+        warn: console.warn,
+        table: console.table
+    };
+
+    // Walk own enumerable keys so JSON.stringify cannot auto-invoke a proxy fake toJSON (e.g. Livewire's `$wire`) and fire a real request.
+    function toSafeValue(value, seen) {
+        if (value === null || typeof value !== 'object') {
+            return value;
+        }
+        if (value instanceof Error) {
+            return { name: value.name, message: value.message, stack: value.stack };
+        }
+        // Date has no own enumerable keys, so the walk below would collapse it to {}.
+        if (value instanceof Date) {
+            return value.toISOString();
+        }
+        if (seen.has(value)) {
+            return '[Circular]';
+        }
+        seen.add(value);
+        if (Array.isArray(value)) {
+            return value.map((item) => toSafeValue(item, seen));
+        }
+        const plain = {};
+        for (const key of Object.keys(value)) {
+            if (key === 'toJSON') continue;
+            try {
+                plain[key] = toSafeValue(value[key], seen);
+            } catch (e) {
+                plain[key] = '[Unreadable]';
+            }
+        }
+        return plain;
+    }
+
+    // Helper to safely stringify values
+    function safeStringify(obj) {
+        return JSON.stringify(toSafeValue(obj, new WeakSet()));
+    }
+
+    // Normalize log type for consistency (e.g., 'warn' to 'warning')
+    function normalizeType(type) {
+        return type === 'warn' ? 'warning' : type;
+    }
+
+    // Determine if a log type should be captured based on configured levels
+    function shouldCapture(type) {
+        return captureTypes.includes(normalizeType(type));
+    }
+
+    // Batch and send logs
+    function flushLogs() {
+        if (logQueue.length === 0) return;
+
+        const batch = logQueue.splice(0, logQueue.length);
+
+        fetch(ENDPOINT, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify({ logs: batch })
+        }).catch(err => {
+            // Silently fail to avoid infinite loops
+            originalConsole.error('Failed to send logs:', err);
+        });
+    }
+
+    // Debounced flush (100ms)
+    function scheduleFlush() {
+        if (flushTimeout) clearTimeout(flushTimeout);
+        flushTimeout = setTimeout(flushLogs, 100);
+    }
+
+    // Intercept console methods
+    ['log', 'debug', 'info', 'error', 'warn', 'table'].forEach(method => {
+        console[method] = function(...args) {
+            // Call original method
+            originalConsole[method].apply(console, args);
+
+            // Capture log data
+            try {
+                if (!shouldCapture(method)) {
+                    return;
+                }
+
+                logQueue.push({
+                    type: method,
+                    timestamp: new Date().toISOString(),
+                    data: args.map(arg => {
+                        try {
+                            return typeof arg === 'object' ? JSON.parse(safeStringify(arg)) : arg;
+                        } catch (e) {
+                            return String(arg);
+                        }
+                    }),
+                    url: window.location.href,
+                    userAgent: navigator.userAgent
+                });
+
+                scheduleFlush();
+            } catch (e) {
+                // Fail silently
+            }
+        };
+    });
+
+    // Global error handlers for uncaught errors
+    const originalOnError = window.onerror;
+    window.onerror = function boostErrorHandler(errorMsg, url, lineNumber, colNumber, error) {
+        try {
+            if (shouldCapture('error')) {
+                logQueue.push({
+                    type: 'uncaught_error',
+                    timestamp: new Date().toISOString(),
+                    data: [{
+                        message: errorMsg,
+                        filename: url,
+                        lineno: lineNumber,
+                        colno: colNumber,
+                        error: error ? {
+                            name: error.name,
+                            message: error.message,
+                            stack: error.stack
+                        } : null
+                    }],
+                    url: window.location.href,
+                    userAgent: navigator.userAgent
+                });
+
+                scheduleFlush();
+            }
+
+        } catch (e) {
+            // Fail silently
+        }
+
+        // Call original handler if it exists
+        if (originalOnError && typeof originalOnError === 'function') {
+            return originalOnError(errorMsg, url, lineNumber, colNumber, error);
+        }
+
+        // Let the error continue to propagate
+        return false;
+    }
+    window.addEventListener('error', (event) => {
+        try {
+            if (!shouldCapture('error')) {
+                return false;
+            }
+
+            logQueue.push({
+                type: 'window_error',
+                timestamp: new Date().toISOString(),
+                data: [{
+                    message: event.message,
+                    filename: event.filename,
+                    lineno: event.lineno,
+                    colno: event.colno,
+                    error: event.error ? {
+                        name: event.error.name,
+                        message: event.error.message,
+                        stack: event.error.stack
+                    } : null
+                }],
+                url: window.location.href,
+                userAgent: navigator.userAgent
+            });
+
+            scheduleFlush();
+        } catch (e) {
+            // Fail silently
+        }
+
+        // Let the error continue to propagate
+        return false;
+    });
+    window.addEventListener('unhandledrejection', (event) => {
+        try {
+            if (!shouldCapture('error')) {
+                return false;
+            }
+
+            logQueue.push({
+                type: 'error',
+                timestamp: new Date().toISOString(),
+                data: [{
+                    message: 'Unhandled Promise Rejection',
+                    reason: toSafeValue(event.reason, new WeakSet())
+                }],
+                url: window.location.href,
+                userAgent: navigator.userAgent
+            });
+
+            scheduleFlush();
+        } catch (e) {
+            // Fail silently
+        }
+
+        // Let the rejection continue to propagate
+        return false;
+    });
+
+    // Flush on page unload
+    window.addEventListener('beforeunload', () => {
+        if (logQueue.length > 0) {
+            navigator.sendBeacon(ENDPOINT, JSON.stringify({ logs: logQueue }));
+        }
+    });
+})();
+</script>
+</head>
+<body class="bg-slate-100 font-sans antialiased">
+<div class="flex min-h-screen">
+    <aside class="w-16 shrink-0 bg-white border-r border-slate-200 flex flex-col items-center py-5 sticky top-0 h-screen">
+        <div class="w-9 h-9 rounded-xl bg-blue-600 grid place-items-center mb-4">
+            <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 3l9 4.5v9L12 21l-9-4.5v-9L12 3Z"/><path d="M3 7.5 12 12l9-4.5"/><path d="M12 12v9"/>
+</svg>
+        </div>
+        <nav class="flex flex-col gap-1">
+            <a href="http://127.0.0.1:8000/dashboard"
+               class="w-10 h-10 rounded-lg grid place-items-center bg-blue-50 text-blue-600"
+               title="Dashboard">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20.5h13V9.5"/>
+</svg>
+            </a>
+            <a href="http://127.0.0.1:8000/orders"
+               class="w-10 h-10 rounded-lg grid place-items-center text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+               title="Orders">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M5 3h14v16.6l-.5.4-2.7-1.8-2.7 1.8-2.7-1.8-2.7 1.8-2.7-1.8L5 19.6V3Z"/><path d="M9 8h6"/><path d="M9 12h6"/>
+</svg>
+            </a>
+            <a href="http://127.0.0.1:8000/view_stock"
+               class="w-10 h-10 rounded-lg grid place-items-center text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+               title="Restock">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/><path d="M9 7h.01"/><path d="M15 12h.01"/><path d="M7 17h.01"/>
+</svg>
+            </a>
+            <a href="http://127.0.0.1:8000/view_product"
+               class="w-10 h-10 rounded-lg grid place-items-center text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+               title="Products">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 3l9 4.5v9L12 21l-9-4.5v-9L12 3Z"/><path d="M3 7.5 12 12l9-4.5"/><path d="M12 12v9"/>
+</svg>
+            </a>
+            <a href="http://127.0.0.1:8000/view_category"
+               class="w-10 h-10 rounded-lg grid place-items-center text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+               title="Categories">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3 3h10l8 8-10 10-8-8V3Z"/><path d="M7.5 7.5h.01"/>
+</svg>
+            </a>
+            <a href="http://127.0.0.1:8000/view_supplier"
+               class="w-10 h-10 rounded-lg grid place-items-center text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+               title="Suppliers">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M1 6h13v11H1z"/><path d="M14 9h5l3 3.5V17h-3"/><circle cx="6.5" cy="19.5" r="2"/><circle cx="17.5" cy="19.5" r="2"/>
+</svg>
+            </a>
+        </nav>
+        <div class="mt-auto flex flex-col items-center gap-3">
+            <a href="http://127.0.0.1:8000/profile"
+               class="w-10 h-10 rounded-lg grid place-items-center text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+               title="Pengaturan Akun">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2Z"/><circle cx="12" cy="12" r="3"/>
+</svg>
+            </a>
+            <form method="POST" action="http://127.0.0.1:8000/logout">
+                <input type="hidden" name="_token" value="eE7r8Vw1Hc51ZPosUei8A9ptY9aselh2C5AxqrZM" autocomplete="off">                <button type="submit" class="w-10 h-10 rounded-lg grid place-items-center text-slate-400 hover:bg-slate-100 hover:text-red-500" title="Logout">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 3v8"/><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/>
+</svg>
+                </button>
+            </form>
+            <div class="w-8 h-8 rounded-full bg-blue-200 text-blue-900 font-bold text-sm grid place-items-center" title="Test Admin">
+                T
+            </div>
+        </div>
+    </aside>
+
+    <main class="flex-1 min-w-0">
+        <header class="px-8 pt-6 pb-2 flex items-center justify-between gap-4">
+            <div>
+                <h1 class="text-xl font-bold text-slate-900">Dashboard</h1>
+                <p class="text-sm text-slate-500 mt-0.5">Selamat datang kembali, Test Admin</p>
+            </div>
+            <div class="flex items-center gap-3">
+                    <div class="hidden md:flex items-center gap-3">
+        <div class="relative">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <circle cx="10" cy="10" r="7"/><path d="m15.5 15.5 5.5 5.5"/>
+</svg>
+            <input type="text" placeholder="Cari produk atau order..."
+                   class="w-56 rounded-lg border-slate-200 pl-9 text-sm placeholder-slate-400 focus:border-blue-500 focus:ring-blue-500">
+        </div>
+        <div class="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 h-9 text-sm text-slate-600">
+            <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <rect x="3" y="6" width="18" height="14" rx="1"/><path d="M3 10h18"/><path d="M8 3v4"/><path d="M16 3v4"/>
+</svg>
+            03 Dec 2026
+        </div>
+        <a href="http://127.0.0.1:8000/export_orders"
+           class="flex items-center gap-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 h-9">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 4v11"/><path d="m7 11 5 5 5-5"/><path d="M4 20h16"/>
+</svg>
+            Export
+        </a>
+    </div>
+            </div>
+        </header>
+
+        <div class="px-8 py-6">
+                
+    <div class="flex flex-wrap items-center gap-2.5 mb-4">
+        <span class="text-[11px] font-bold uppercase tracking-widest text-slate-400">Aksi cepat</span>
+        <a href="http://127.0.0.1:8000/orders"
+           class="flex items-center gap-1.5 rounded-full bg-white border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:border-blue-300 hover:text-blue-600 transition">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M5 3h14v16.6l-.5.4-2.7-1.8-2.7 1.8-2.7-1.8-2.7 1.8-2.7-1.8L5 19.6V3Z"/><path d="M9 8h6"/><path d="M9 12h6"/>
+</svg>
+ Buat Pesanan
+        </a>
+        <a href="http://127.0.0.1:8000/add_product"
+           class="flex items-center gap-1.5 rounded-full bg-white border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:border-blue-300 hover:text-blue-600 transition">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 5v14"/><path d="M5 12h14"/>
+</svg>
+ Tambah Produk
+        </a>
+        <a href="http://127.0.0.1:8000/view_product"
+           class="flex items-center gap-1.5 rounded-full bg-white border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:border-blue-300 hover:text-blue-600 transition">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 3l9 4.5v9L12 21l-9-4.5v-9L12 3Z"/><path d="M3 7.5 12 12l9-4.5"/><path d="M12 12v9"/>
+</svg>
+ Kelola Stok
+        </a>
+    </div>
+
+    
+    
+    <div class="grid grid-cols-2 xl:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4">
+            <div class="flex items-start justify-between">
+                <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 grid place-items-center">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 3l9 4.5v9L12 21l-9-4.5v-9L12 3Z"/><path d="M3 7.5 12 12l9-4.5"/><path d="M12 12v9"/>
+</svg>
+                </div>
+                <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="m9 6 6 6-6 6"/>
+</svg>
+            </div>
+            <div class="mt-3 text-xs text-slate-500">Total Products</div>
+            <div class="flex items-center gap-2 mt-0.5">
+                <span class="text-2xl font-bold text-slate-900">8</span>
+                <span class="rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold px-2 py-0.5">5 stok aman</span>
+            </div>
+            <div class="mt-2 text-[11px] text-slate-500">Di semua kategori</div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-4">
+            <div class="flex items-start justify-between">
+                <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 grid place-items-center">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M5 3h14v16.6l-.5.4-2.7-1.8-2.7 1.8-2.7-1.8-2.7 1.8-2.7-1.8L5 19.6V3Z"/><path d="M9 8h6"/><path d="M9 12h6"/>
+</svg>
+                </div>
+                <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="m9 6 6 6-6 6"/>
+</svg>
+            </div>
+            <div class="mt-3 text-xs text-slate-500">Orders</div>
+            <div class="flex items-center gap-2 mt-0.5">
+                <span class="text-2xl font-bold text-slate-900">12</span>
+                <span class="rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold px-2 py-0.5">7 hari ini</span>
+            </div>
+            <div class="mt-2 text-[11px] text-slate-500">Total pesanan masuk</div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-4">
+            <div class="flex items-start justify-between">
+                <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 grid place-items-center">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 3 22 20H2L12 3Z"/><path d="M12 9.5V14"/><path d="M12 17h.01"/>
+</svg>
+                </div>
+                <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="m9 6 6 6-6 6"/>
+</svg>
+            </div>
+            <div class="mt-3 text-xs text-slate-500">Stok Menipis</div>
+            <div class="flex items-center gap-2 mt-0.5">
+                <span class="text-2xl font-bold text-slate-900">12</span>
+                <span class="rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold px-2 py-0.5">restock</span>
+            </div>
+            <div class="mt-2 text-[11px] text-slate-500">Stok tersisa 1–5 unit</div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-4">
+            <div class="flex items-start justify-between">
+                <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 grid place-items-center">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="9"/><path d="M5.6 5.6 18.4 18.4"/>
+</svg>
+                </div>
+                <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="m9 6 6 6-6 6"/>
+</svg>
+            </div>
+            <div class="mt-3 text-xs text-slate-500">Stok Habis</div>
+            <div class="flex items-center gap-2 mt-0.5">
+                <span class="text-2xl font-bold text-slate-900">1</span>
+                <span class="rounded-full bg-red-100 text-red-700 text-[10px] font-bold px-2 py-0.5">kontak supplier</span>
+            </div>
+            <div class="mt-2 text-[11px] text-slate-500">Tidak bisa diorder</div>
+        </div>
+    </div>
+
+    
+    <div class="mt-4 bg-white rounded-2xl border border-slate-200 p-4 grid lg:grid-cols-3 gap-6">
+        
+        <div class="lg:border-r lg:border-slate-100 lg:pr-4">
+            <h2 class="text-sm font-bold text-slate-900">Pesanan Terbaru</h2>
+                            <div class="mt-3 space-y-1">
+                                            <a href="http://127.0.0.1:8000/view_order/12"
+                           class="flex items-center gap-3 rounded-lg px-2 py-2 bg-blue-50">
+                            <svg class="w-4 h-4 shrink-0 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M6 3h9l4 4v14H6V3Z"/><path d="M9 8.5h6"/><path d="M9 12.5h6"/>
+</svg>
+                            <div class="min-w-0 flex-1">
+                                <div class="text-xs font-bold text-slate-900">#12 · Test User</div>
+                                <div class="text-[11px] text-slate-500">03 Dec 2026 · Rp250.000</div>
+                            </div>
+                            <span class="rounded-full px-2 py-0.5 text-[10px] font-bold bg-red-100 text-red-700">
+                                Dibatalkan
+                            </span>
+                        </a>
+                                            <a href="http://127.0.0.1:8000/view_order/11"
+                           class="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-slate-50">
+                            <svg class="w-4 h-4 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M6 3h9l4 4v14H6V3Z"/><path d="M9 8.5h6"/><path d="M9 12.5h6"/>
+</svg>
+                            <div class="min-w-0 flex-1">
+                                <div class="text-xs font-bold text-slate-900">#11 · Test User</div>
+                                <div class="text-[11px] text-slate-500">03 Dec 2026 · Rp385.000</div>
+                            </div>
+                            <span class="rounded-full px-2 py-0.5 text-[10px] font-bold bg-red-100 text-red-700">
+                                Dibatalkan
+                            </span>
+                        </a>
+                                            <a href="http://127.0.0.1:8000/view_order/10"
+                           class="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-slate-50">
+                            <svg class="w-4 h-4 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M6 3h9l4 4v14H6V3Z"/><path d="M9 8.5h6"/><path d="M9 12.5h6"/>
+</svg>
+                            <div class="min-w-0 flex-1">
+                                <div class="text-xs font-bold text-slate-900">#10 · Test User</div>
+                                <div class="text-[11px] text-slate-500">03 Dec 2026 · Rp250.000</div>
+                            </div>
+                            <span class="rounded-full px-2 py-0.5 text-[10px] font-bold bg-blue-100 text-blue-700">
+                                Pending
+                            </span>
+                        </a>
+                                            <a href="http://127.0.0.1:8000/view_order/9"
+                           class="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-slate-50">
+                            <svg class="w-4 h-4 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M6 3h9l4 4v14H6V3Z"/><path d="M9 8.5h6"/><path d="M9 12.5h6"/>
+</svg>
+                            <div class="min-w-0 flex-1">
+                                <div class="text-xs font-bold text-slate-900">#9 · Test User</div>
+                                <div class="text-[11px] text-slate-500">03 Dec 2026 · Rp350.000</div>
+                            </div>
+                            <span class="rounded-full px-2 py-0.5 text-[10px] font-bold bg-red-100 text-red-700">
+                                Dibatalkan
+                            </span>
+                        </a>
+                                            <a href="http://127.0.0.1:8000/view_order/8"
+                           class="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-slate-50">
+                            <svg class="w-4 h-4 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M6 3h9l4 4v14H6V3Z"/><path d="M9 8.5h6"/><path d="M9 12.5h6"/>
+</svg>
+                            <div class="min-w-0 flex-1">
+                                <div class="text-xs font-bold text-slate-900">#8 · Test User</div>
+                                <div class="text-[11px] text-slate-500">03 Dec 2026 · Rp485.000</div>
+                            </div>
+                            <span class="rounded-full px-2 py-0.5 text-[10px] font-bold bg-red-100 text-red-700">
+                                Dibatalkan
+                            </span>
+                        </a>
+                                    </div>
+                    </div>
+
+        
+        <div>
+                            <div class="flex items-center gap-2 flex-wrap">
+                    <h2 class="text-base font-bold text-slate-900">Order #12</h2>
+                    <span class="flex items-center gap-1 rounded-full bg-amber-100 text-amber-700 px-2 py-0.5 text-[10px] font-bold">
+                        <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>
+</svg>
+                        Dibatalkan
+                    </span>
+                </div>
+                                <p class="mt-1 text-xs text-slate-500">Test User · 0899 · testuser@gmail.com</p>
+                <a href="http://127.0.0.1:8000/view_order/12"
+                   class="mt-3 inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                    Detail <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>
+</svg>
+                </a>
+                <div class="mt-3 rounded-2xl bg-slate-50 border border-slate-100 p-4">
+                    <div class="flex items-center justify-center gap-3 flex-wrap">
+                                                    <div class="w-24 h-24 rounded-xl overflow-hidden bg-slate-200 border border-slate-200">
+                                                                    <img src="http://127.0.0.1:8000/db_image/fth-malenia.webp" alt="&quot;Malenia&quot; Black Tshirt"
+                                         class="w-full h-full object-cover">
+                                                            </div>
+                                            </div>
+                    <div class="mt-3 text-center text-sm font-bold text-slate-900">Rp250.000</div>
+                </div>
+                <div class="mt-3 rounded-full bg-blue-50 text-blue-700 text-[10px] font-bold px-2.5 py-1 inline-block">
+                    1 item
+                </div>
+                    </div>
+
+        
+        <div class="lg:border-l lg:border-slate-100 lg:pl-4">
+            <h2 class="text-sm font-bold text-slate-900">Status Pesanan</h2>
+                            <div class="mt-4 flex items-center gap-2 text-xs">
+                    <span class="text-[10px] uppercase text-slate-400">Asal</span>
+                    <span class="font-bold text-slate-900">Checkout</span>
+                    <svg class="w-3.5 h-3.5 text-slate-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>
+</svg>
+                    <span class="text-[10px] uppercase text-slate-400">Status</span>
+                    <span class="font-bold text-slate-900">Dibatalkan</span>
+                </div>
+                <div class="mt-5 space-y-6">
+                    <div class="flex gap-3">
+                        <div class="flex flex-col items-center">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                            <span class="w-px flex-1 bg-slate-200 my-1"></span>
+                        </div>
+                        <div class="pb-1 flex-1 flex justify-between items-start">
+                            <div>
+                                <div class="text-xs font-bold text-slate-900">Pesanan dibuat</div>
+                                <div class="text-[11px] text-slate-500">1 item · Rp250.000</div>
+                            </div>
+                            <span class="text-[10px] text-slate-500">03 Dec</span>
+                        </div>
+                    </div>
+                    <div class="flex gap-3">
+                        <div class="flex flex-col items-center">
+                            <span class="w-2.5 h-2.5 rounded-full bg-blue-600 ring-4 ring-blue-100"></span>
+                            <span class="w-px flex-1 bg-slate-200 my-1"></span>
+                        </div>
+                        <div class="pb-1 flex-1 flex justify-between items-start">
+                            <div>
+                                <div class="text-xs font-bold text-slate-900">Dibatalkan</div>
+                                <div class="text-[11px] text-slate-500">Status saat ini</div>
+                            </div>
+                            <span class="text-[10px] text-slate-500">sekarang</span>
+                        </div>
+                    </div>
+                    <div class="flex gap-3">
+                        <div class="flex flex-col items-center">
+                            <span class="w-2.5 h-2.5 rounded-full bg-slate-300"></span>
+                        </div>
+                        <div class="flex-1">
+                            <div class="text-xs font-bold text-slate-400">Selesai</div>
+                            <div class="text-[11px] text-slate-400">Menunggu</div>
+                        </div>
+                    </div>
+                </div>
+                    </div>
+    </div>
+
+    
+    <div class="mt-4 bg-white rounded-2xl border border-slate-200 p-4">
+        <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-slate-900">Penjualan 7 Hari Terakhir</h3>
+            <span class="text-[11px] text-slate-500">Tertinggi: Rp2.690.000</span>
+        </div>
+        <div class="mt-4 flex items-end gap-3 h-40">
+                                            <div class="flex-1 flex flex-col items-center justify-end h-full">
+                    <span class="text-[10px] font-semibold text-slate-700">
+                        570k
+                    </span>
+                    <div class="w-full max-w-12 rounded-t-lg bg-blue-400"
+                         style="height: 21%"
+                         title="Friday, 27 Nov — Rp570.000"></div>
+                    <span class="mt-2 text-[10px] text-slate-500">Fri</span>
+                </div>
+                                            <div class="flex-1 flex flex-col items-center justify-end h-full">
+                    <span class="text-[10px] font-semibold text-slate-700">
+                        150k
+                    </span>
+                    <div class="w-full max-w-12 rounded-t-lg bg-blue-400"
+                         style="height: 6%"
+                         title="Saturday, 28 Nov — Rp150.000"></div>
+                    <span class="mt-2 text-[10px] text-slate-500">Sat</span>
+                </div>
+                                            <div class="flex-1 flex flex-col items-center justify-end h-full">
+                    <span class="text-[10px] font-semibold text-slate-300">
+                        —
+                    </span>
+                    <div class="w-full max-w-12 rounded-t-lg bg-slate-200"
+                         style="height: 2%"
+                         title="Sunday, 29 Nov — Rp0"></div>
+                    <span class="mt-2 text-[10px] text-slate-500">Sun</span>
+                </div>
+                                            <div class="flex-1 flex flex-col items-center justify-end h-full">
+                    <span class="text-[10px] font-semibold text-slate-700">
+                        400k
+                    </span>
+                    <div class="w-full max-w-12 rounded-t-lg bg-blue-400"
+                         style="height: 15%"
+                         title="Monday, 30 Nov — Rp400.000"></div>
+                    <span class="mt-2 text-[10px] text-slate-500">Mon</span>
+                </div>
+                                            <div class="flex-1 flex flex-col items-center justify-end h-full">
+                    <span class="text-[10px] font-semibold text-slate-700">
+                        350k
+                    </span>
+                    <div class="w-full max-w-12 rounded-t-lg bg-blue-400"
+                         style="height: 13%"
+                         title="Tuesday, 01 Dec — Rp350.000"></div>
+                    <span class="mt-2 text-[10px] text-slate-500">Tue</span>
+                </div>
+                                            <div class="flex-1 flex flex-col items-center justify-end h-full">
+                    <span class="text-[10px] font-semibold text-slate-700">
+                        870k
+                    </span>
+                    <div class="w-full max-w-12 rounded-t-lg bg-blue-400"
+                         style="height: 32%"
+                         title="Wednesday, 02 Dec — Rp870.000"></div>
+                    <span class="mt-2 text-[10px] text-slate-500">Wed</span>
+                </div>
+                                            <div class="flex-1 flex flex-col items-center justify-end h-full">
+                    <span class="text-[10px] font-semibold text-slate-700">
+                        2.690k
+                    </span>
+                    <div class="w-full max-w-12 rounded-t-lg bg-blue-700"
+                         style="height: 100%"
+                         title="Thursday, 03 Dec — Rp2.690.000"></div>
+                    <span class="mt-2 text-[10px] text-blue-700 font-bold">Thu</span>
+                </div>
+                    </div>
+    </div>
+
+    
+    <div class="mt-4 grid lg:grid-cols-5 gap-4">
+        
+        <div class="lg:col-span-3 bg-white rounded-2xl border border-slate-200 p-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-slate-900">Order List</h3>
+                <a href="http://127.0.0.1:8000/orders" class="text-xs font-semibold text-blue-600 hover:text-blue-700">Lihat semua →</a>
+            </div>
+            <table class="w-full mt-3 text-sm">
+                <thead>
+                    <tr class="text-left text-[10px] uppercase tracking-wide text-slate-500 border-b border-slate-100">
+                        <th class="py-2 font-semibold">Order</th>
+                        <th class="py-2 font-semibold">Customer</th>
+                        <th class="py-2 font-semibold">Tanggal</th>
+                        <th class="py-2 font-semibold">Status</th>
+                        <th class="py-2 font-semibold">Total</th>
+                        <th class="py-2"></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-2.5 font-bold text-blue-600">#12</td>
+                            <td class="py-2.5">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-7 h-7 rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold grid place-items-center shrink-0">
+                                        TE
+                                    </span>
+                                    <span class="text-slate-900">Test User</span>
+                                </div>
+                            </td>
+                            <td class="py-2.5 text-slate-500">03 Dec 2026</td>
+                            <td class="py-2.5">
+                                <span class="rounded-full px-2 py-0.5 text-[10px] font-bold bg-red-100 text-red-700">
+                                    Dibatalkan
+                                </span>
+                            </td>
+                            <td class="py-2.5">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-20 h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                                        <div class="h-full rounded-full bg-blue-600" style="width: 29%"></div>
+                                    </div>
+                                    <span class="text-[11px] font-bold text-slate-900">Rp250.000</span>
+                                </div>
+                            </td>
+                            <td class="py-2.5 text-right">
+                                <a href="http://127.0.0.1:8000/view_order/12" class="rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold px-2.5 py-1.5">View</a>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-2.5 font-bold text-blue-600">#11</td>
+                            <td class="py-2.5">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-7 h-7 rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold grid place-items-center shrink-0">
+                                        TE
+                                    </span>
+                                    <span class="text-slate-900">Test User</span>
+                                </div>
+                            </td>
+                            <td class="py-2.5 text-slate-500">03 Dec 2026</td>
+                            <td class="py-2.5">
+                                <span class="rounded-full px-2 py-0.5 text-[10px] font-bold bg-red-100 text-red-700">
+                                    Dibatalkan
+                                </span>
+                            </td>
+                            <td class="py-2.5">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-20 h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                                        <div class="h-full rounded-full bg-blue-600" style="width: 44%"></div>
+                                    </div>
+                                    <span class="text-[11px] font-bold text-slate-900">Rp385.000</span>
+                                </div>
+                            </td>
+                            <td class="py-2.5 text-right">
+                                <a href="http://127.0.0.1:8000/view_order/11" class="rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold px-2.5 py-1.5">View</a>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-2.5 font-bold text-blue-600">#10</td>
+                            <td class="py-2.5">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-7 h-7 rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold grid place-items-center shrink-0">
+                                        TE
+                                    </span>
+                                    <span class="text-slate-900">Test User</span>
+                                </div>
+                            </td>
+                            <td class="py-2.5 text-slate-500">03 Dec 2026</td>
+                            <td class="py-2.5">
+                                <span class="rounded-full px-2 py-0.5 text-[10px] font-bold bg-blue-100 text-blue-700">
+                                    Pending
+                                </span>
+                            </td>
+                            <td class="py-2.5">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-20 h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                                        <div class="h-full rounded-full bg-blue-600" style="width: 29%"></div>
+                                    </div>
+                                    <span class="text-[11px] font-bold text-slate-900">Rp250.000</span>
+                                </div>
+                            </td>
+                            <td class="py-2.5 text-right">
+                                <a href="http://127.0.0.1:8000/view_order/10" class="rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold px-2.5 py-1.5">View</a>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-2.5 font-bold text-blue-600">#9</td>
+                            <td class="py-2.5">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-7 h-7 rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold grid place-items-center shrink-0">
+                                        TE
+                                    </span>
+                                    <span class="text-slate-900">Test User</span>
+                                </div>
+                            </td>
+                            <td class="py-2.5 text-slate-500">03 Dec 2026</td>
+                            <td class="py-2.5">
+                                <span class="rounded-full px-2 py-0.5 text-[10px] font-bold bg-red-100 text-red-700">
+                                    Dibatalkan
+                                </span>
+                            </td>
+                            <td class="py-2.5">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-20 h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                                        <div class="h-full rounded-full bg-blue-600" style="width: 40%"></div>
+                                    </div>
+                                    <span class="text-[11px] font-bold text-slate-900">Rp350.000</span>
+                                </div>
+                            </td>
+                            <td class="py-2.5 text-right">
+                                <a href="http://127.0.0.1:8000/view_order/9" class="rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold px-2.5 py-1.5">View</a>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-2.5 font-bold text-blue-600">#8</td>
+                            <td class="py-2.5">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-7 h-7 rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold grid place-items-center shrink-0">
+                                        TE
+                                    </span>
+                                    <span class="text-slate-900">Test User</span>
+                                </div>
+                            </td>
+                            <td class="py-2.5 text-slate-500">03 Dec 2026</td>
+                            <td class="py-2.5">
+                                <span class="rounded-full px-2 py-0.5 text-[10px] font-bold bg-red-100 text-red-700">
+                                    Dibatalkan
+                                </span>
+                            </td>
+                            <td class="py-2.5">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-20 h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                                        <div class="h-full rounded-full bg-blue-600" style="width: 56%"></div>
+                                    </div>
+                                    <span class="text-[11px] font-bold text-slate-900">Rp485.000</span>
+                                </div>
+                            </td>
+                            <td class="py-2.5 text-right">
+                                <a href="http://127.0.0.1:8000/view_order/8" class="rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold px-2.5 py-1.5">View</a>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-2.5 font-bold text-blue-600">#7</td>
+                            <td class="py-2.5">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-7 h-7 rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold grid place-items-center shrink-0">
+                                        TE
+                                    </span>
+                                    <span class="text-slate-900">Test User</span>
+                                </div>
+                            </td>
+                            <td class="py-2.5 text-slate-500">03 Dec 2026</td>
+                            <td class="py-2.5">
+                                <span class="rounded-full px-2 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-700">
+                                    Disiapkan
+                                </span>
+                            </td>
+                            <td class="py-2.5">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-20 h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                                        <div class="h-full rounded-full bg-blue-600" style="width: 67%"></div>
+                                    </div>
+                                    <span class="text-[11px] font-bold text-slate-900">Rp585.000</span>
+                                </div>
+                            </td>
+                            <td class="py-2.5 text-right">
+                                <a href="http://127.0.0.1:8000/view_order/7" class="rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold px-2.5 py-1.5">View</a>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-2.5 font-bold text-blue-600">#6</td>
+                            <td class="py-2.5">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-7 h-7 rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold grid place-items-center shrink-0">
+                                        TE
+                                    </span>
+                                    <span class="text-slate-900">Test User</span>
+                                </div>
+                            </td>
+                            <td class="py-2.5 text-slate-500">03 Dec 2026</td>
+                            <td class="py-2.5">
+                                <span class="rounded-full px-2 py-0.5 text-[10px] font-bold bg-emerald-100 text-emerald-700">
+                                    Selesai
+                                </span>
+                            </td>
+                            <td class="py-2.5">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-20 h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                                        <div class="h-full rounded-full bg-blue-600" style="width: 44%"></div>
+                                    </div>
+                                    <span class="text-[11px] font-bold text-slate-900">Rp385.000</span>
+                                </div>
+                            </td>
+                            <td class="py-2.5 text-right">
+                                <a href="http://127.0.0.1:8000/view_order/6" class="rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold px-2.5 py-1.5">View</a>
+                            </td>
+                        </tr>
+                                            <tr class="hover:bg-slate-50">
+                            <td class="py-2.5 font-bold text-blue-600">#5</td>
+                            <td class="py-2.5">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-7 h-7 rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold grid place-items-center shrink-0">
+                                        IN
+                                    </span>
+                                    <span class="text-slate-900">Intan Permata</span>
+                                </div>
+                            </td>
+                            <td class="py-2.5 text-slate-500">02 Dec 2026</td>
+                            <td class="py-2.5">
+                                <span class="rounded-full px-2 py-0.5 text-[10px] font-bold bg-blue-100 text-blue-700">
+                                    Pending
+                                </span>
+                            </td>
+                            <td class="py-2.5">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-20 h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                                        <div class="h-full rounded-full bg-blue-600" style="width: 100%"></div>
+                                    </div>
+                                    <span class="text-[11px] font-bold text-slate-900">Rp870.000</span>
+                                </div>
+                            </td>
+                            <td class="py-2.5 text-right">
+                                <a href="http://127.0.0.1:8000/view_order/5" class="rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold px-2.5 py-1.5">View</a>
+                            </td>
+                        </tr>
+                                    </tbody>
+            </table>
+        </div>
+
+        
+        <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-slate-900">Peringatan Stok</h3>
+                <a href="http://127.0.0.1:8000/view_product" class="text-xs font-semibold text-blue-600 hover:text-blue-700">Lihat semua →</a>
+            </div>
+            <div class="mt-3 divide-y divide-slate-100">
+                                    <div class="py-3 flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl overflow-hidden bg-slate-100 shrink-0 grid place-items-center">
+                                                            <img src="http://127.0.0.1:8000/db_image/fth-malenia.webp" alt="&quot;Malenia&quot; Black Tshirt"
+                                     class="w-full h-full object-cover">
+                                                    </div>
+                        <div class="min-w-0 flex-1">
+                            <div class="text-xs font-bold text-slate-900 truncate">
+                                &quot;Malenia&quot; Black Tshirt
+                                <span class="ml-1 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold px-1.5 py-0.5">XL</span>
+                            </div>
+                            <div class="text-[11px] text-slate-500">
+                                Stok habis, tidak bisa diorder
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <span class="rounded-full px-2 py-0.5 text-[10px] font-bold bg-red-100 text-red-700">
+                                habis
+                            </span>
+                            <a href="http://127.0.0.1:8000/view_stock" class="block mt-1 text-[10px] font-bold text-blue-600 hover:text-blue-700">Restock →</a>
+                        </div>
+                    </div>
+                                    <div class="py-3 flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl overflow-hidden bg-slate-100 shrink-0 grid place-items-center">
+                                                            <img src="http://127.0.0.1:8000/db_image/fth-chino.webp" alt="Slim Fit Chino Pants"
+                                     class="w-full h-full object-cover">
+                                                    </div>
+                        <div class="min-w-0 flex-1">
+                            <div class="text-xs font-bold text-slate-900 truncate">
+                                Slim Fit Chino Pants
+                                <span class="ml-1 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold px-1.5 py-0.5">34</span>
+                            </div>
+                            <div class="text-[11px] text-slate-500">
+                                Stok menipis, segera restock
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <span class="rounded-full px-2 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-700">
+                                sisa 1
+                            </span>
+                            <a href="http://127.0.0.1:8000/view_stock" class="block mt-1 text-[10px] font-bold text-blue-600 hover:text-blue-700">Restock →</a>
+                        </div>
+                    </div>
+                                    <div class="py-3 flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl overflow-hidden bg-slate-100 shrink-0 grid place-items-center">
+                                                            <img src="http://127.0.0.1:8000/db_image/fth-deathnote.webp" alt="&quot;Death Note&quot; Denim Jacket"
+                                     class="w-full h-full object-cover">
+                                                    </div>
+                        <div class="min-w-0 flex-1">
+                            <div class="text-xs font-bold text-slate-900 truncate">
+                                &quot;Death Note&quot; Denim Jacket
+                                <span class="ml-1 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold px-1.5 py-0.5">M</span>
+                            </div>
+                            <div class="text-[11px] text-slate-500">
+                                Stok menipis, segera restock
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <span class="rounded-full px-2 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-700">
+                                sisa 1
+                            </span>
+                            <a href="http://127.0.0.1:8000/view_stock" class="block mt-1 text-[10px] font-bold text-blue-600 hover:text-blue-700">Restock →</a>
+                        </div>
+                    </div>
+                                    <div class="py-3 flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl overflow-hidden bg-slate-100 shrink-0 grid place-items-center">
+                                                            <img src="http://127.0.0.1:8000/db_image/fth-deathnote.webp" alt="&quot;Death Note&quot; Denim Jacket"
+                                     class="w-full h-full object-cover">
+                                                    </div>
+                        <div class="min-w-0 flex-1">
+                            <div class="text-xs font-bold text-slate-900 truncate">
+                                &quot;Death Note&quot; Denim Jacket
+                                <span class="ml-1 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold px-1.5 py-0.5">L</span>
+                            </div>
+                            <div class="text-[11px] text-slate-500">
+                                Stok menipis, segera restock
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <span class="rounded-full px-2 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-700">
+                                sisa 1
+                            </span>
+                            <a href="http://127.0.0.1:8000/view_stock" class="block mt-1 text-[10px] font-bold text-blue-600 hover:text-blue-700">Restock →</a>
+                        </div>
+                    </div>
+                                    <div class="py-3 flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl overflow-hidden bg-slate-100 shrink-0 grid place-items-center">
+                                                            <img src="http://127.0.0.1:8000/db_image/fth-tracktop.webp" alt="&quot;Judgement Chain&quot; Tracktop Jacket"
+                                     class="w-full h-full object-cover">
+                                                    </div>
+                        <div class="min-w-0 flex-1">
+                            <div class="text-xs font-bold text-slate-900 truncate">
+                                &quot;Judgement Chain&quot; Tracktop Jacket
+                                <span class="ml-1 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold px-1.5 py-0.5">M</span>
+                            </div>
+                            <div class="text-[11px] text-slate-500">
+                                Stok menipis, segera restock
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <span class="rounded-full px-2 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-700">
+                                sisa 2
+                            </span>
+                            <a href="http://127.0.0.1:8000/view_stock" class="block mt-1 text-[10px] font-bold text-blue-600 hover:text-blue-700">Restock →</a>
+                        </div>
+                    </div>
+                            </div>
+        </div>
+    </div>
+        </div>
+    </main>
+</div>
+</body>
+</html>

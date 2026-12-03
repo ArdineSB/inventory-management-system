@@ -155,7 +155,12 @@
                 <tbody class="divide-y divide-slate-100">
                     @forelse ($order->items as $item)
                         <tr>
-                            <td class="py-3 font-semibold text-slate-900">{{ $item->product->product_name }}</td>
+                            <td class="py-3 font-semibold text-slate-900">
+                                {{ $item->product->product_name }}
+                                @if ($item->size)
+                                    <span class="ml-1 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold px-1.5 py-0.5">{{ $item->size->size }}</span>
+                                @endif
+                            </td>
                             <td class="py-3">
                                 @if ($order->status === 'pending')
                                     <form action="{{ route('admin.update_quantity', $item->id) }}" method="POST"

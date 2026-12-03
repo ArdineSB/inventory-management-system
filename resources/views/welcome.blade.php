@@ -76,7 +76,7 @@
                             @endif
                         </div>
                         <div class="mt-3 text-sm font-semibold truncate">{{ $p->product_name }}</div>
-                        <div class="text-xs text-stone-500">{{ $p->category_name }}@if($p->size) · {{ $p->size }}@endif</div>
+                        <div class="text-xs text-stone-500">{{ $p->category_name }}</div>
                         <div class="mt-1 text-sm font-bold text-blue-600">Rp{{ number_format($p->product_price, 0, ',', '.') }}</div>
                     </div>
                 @endif
@@ -127,7 +127,7 @@
                              class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
                     @endif
                     <span class="absolute top-3 left-3 rounded-full bg-white/90 backdrop-blur px-3 py-1 text-[11px] font-bold text-stone-700">
-                        {{ $product->category_name }}@if($product->size) · {{ $product->size }}@endif
+                        {{ $product->category_name }}
                     </span>
                 </div>
                 <div class="p-5">
@@ -135,8 +135,8 @@
                     <p class="text-xs text-stone-500 mt-1 line-clamp-2">{{ $product->product_description }}</p>
                     <div class="mt-3 flex items-center justify-between">
                         <span class="font-bold text-blue-600">Rp{{ number_format($product->product_price, 0, ',', '.') }}</span>
-                        <span class="text-[11px] font-bold {{ $product->product_quantity <= 5 ? 'text-amber-600 bg-amber-50' : 'text-emerald-600 bg-emerald-50' }} rounded-full px-2.5 py-1">
-                            sisa {{ $product->product_quantity }}
+                        <span class="text-[11px] font-bold {{ $product->total_stock <= 5 ? 'text-amber-600 bg-amber-50' : 'text-emerald-600 bg-emerald-50' }} rounded-full px-2.5 py-1">
+                            sisa {{ $product->total_stock }}
                         </span>
                     </div>
                 </div>

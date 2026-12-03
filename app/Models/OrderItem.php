@@ -13,6 +13,7 @@ class OrderItem extends Model
     protected $fillable = [
         'order_id',
         'product_id',
+        'product_size_id',
         'quantity',
         'price',
         'subtotal',
@@ -26,5 +27,13 @@ class OrderItem extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Products::class);
+    }
+
+    /**
+     * Varian ukuran yang dibeli (mis. "M", "All Size").
+     */
+    public function size(): BelongsTo
+    {
+        return $this->belongsTo(ProductSize::class, 'product_size_id');
     }
 }

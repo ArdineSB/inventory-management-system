@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Concerns;
 
 use App\Models\Products;
+use App\Models\ProductSize;
 use App\Models\Order;
 use App\Models\OrderItem;
 use Illuminate\Http\Request;
@@ -16,19 +17,25 @@ trait ManagesCart
      */
     abstract protected function cartRedirectRoute(): string;
 
-    public function post_orders(Request $request, $id)
+    public function post_orders(Request $request, $id, $sizeId)
     {
         $product = Products::findOrFail($id);
-        $cart = session('cart', []);
+        $size = ProductSize::where('product_id', $product->id)->findOrFail($sizeId);
 
-        // Checking if product already exist in cart
-        if (isset($cart[$id])) {
-            if ($cart[$id]['quantity'] < $product->product_quantity) {
-                $cart[$id]['quantity']++;
+        $cart = session('cart', []);
+        $key = $product->id . ':' . $size->id;
+
+        // Checking if size variant already exist in cart
+        if (isset($cart[$key])) {
+            if ($cart[$key]['quantity'] < $size->quantity) {
+                $cart[$key]['quantity']++;
             }
         } else {
-            $cart[$id] = [
+            $cart[$key] = [
+                'product_id' => $product->id,
+                'size_id' => $size->id,
                 'product_name' => $product->product_name,
+                'size_name' => $size->size,
                 'price' => $product->product_price,
                 'quantity' => 1,
             ];
@@ -39,30 +46,35 @@ trait ManagesCart
         return redirect()->route($this->cartRedirectRoute());
     }
 
-    public function update_cart_quantity(Request $request, $id)
+    public function update_cart_quantity(Request $request, $sizeId)
     {
-        $product = Products::findOrFail($id);
         $cart = session('cart', []);
+        $key = collect($cart)->search(fn ($entry) => $entry['size_id'] == $sizeId);
 
-        if (isset($cart[$id])) {
+        if ($key !== false) {
+            $size = ProductSize::findOrFail($sizeId);
             $quantity = max(1, (int) $request->quantity);
 
-            if ($quantity > $product->product_quantity) {
-                $quantity = $product->product_quantity;
+            if ($quantity > $size->quantity) {
+                $quantity = $size->quantity;
             }
 
-            $cart[$id]['quantity'] = $quantity;
+            $cart[$key]['quantity'] = $quantity;
             session(['cart' => $cart]);
         }
 
         return redirect()->route($this->cartRedirectRoute());
     }
 
-    public function remove_cart(Request $request, $id)
+    public function remove_cart(Request $request, $sizeId)
     {
         $cart = session('cart', []);
-        unset($cart[$id]);
-        session(['cart' => $cart]);
+        $key = collect($cart)->search(fn ($entry) => $entry['size_id'] == $sizeId);
+
+        if ($key !== false) {
+            unset($cart[$key]);
+            session(['cart' => $cart]);
+        }
 
         return redirect()->route($this->cartRedirectRoute());
     }
@@ -103,24 +115,25 @@ trait ManagesCart
                 'total' => $grand_total,
             ]);
 
-            foreach ($cart as $product_id => $item) {
-                $product = Products::findOrFail($product_id);
+            foreach ($cart as $item) {
+                $size = ProductSize::findOrFail($item['size_id']);
 
-                if ($product->product_quantity < $item['quantity']) {
-                    throw new \Exception('Insufficient stock for ' . $product->product_name);
+                if ($size->quantity < $item['quantity']) {
+                    throw new \Exception('Insufficient stock for ' . $item['product_name'] . ' (' . $item['size_name'] . ')');
                 }
 
                 OrderItem::create([
                     'order_id' => $order->id,
-                    'product_id' => $product->id,
+                    'product_id' => $size->product_id,
+                    'product_size_id' => $size->id,
                     'quantity' => $item['quantity'],
                     'price' => $item['price'],
                     'subtotal' => $item['quantity'] * $item['price'],
                 ]);
 
-                // Decrease the product quantity in the product table
-                $product->product_quantity -= $item['quantity'];
-                $product->save();
+                // Decrease the stock of this size variant
+                $size->quantity -= $item['quantity'];
+                $size->save();
             }
         });
 

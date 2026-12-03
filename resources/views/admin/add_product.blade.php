@@ -33,9 +33,10 @@
                               class="w-full rounded-lg border-slate-200 text-sm placeholder-slate-400 focus:border-blue-500 focus:ring-blue-500"></textarea>
                 </div>
                 <div>
-                    <label for="product_quantity" class="block text-xs font-semibold text-slate-700 mb-1.5">Product Quantity</label>
+                    <label for="product_quantity" class="block text-xs font-semibold text-slate-700 mb-1.5">Stok Awal (untuk ukuran di atas)</label>
                     <input type="number" id="product_quantity" name="product_quantity" min="1" placeholder="0"
                            class="w-full rounded-lg border-slate-200 text-sm placeholder-slate-400 focus:border-blue-500 focus:ring-blue-500">
+                    <p class="mt-1 text-[10px] text-slate-400">Ukuran & stok tambahan dikelola di halaman Restock.</p>
                 </div>
                 <div>
                     <label for="product_price" class="block text-xs font-semibold text-slate-700 mb-1.5">Product Price (Rp)</label>

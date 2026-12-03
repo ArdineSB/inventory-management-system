@@ -157,7 +157,12 @@
                 <tbody class="divide-y divide-slate-100">
                     @forelse ($order->items as $item)
                         <tr>
-                            <td class="py-3 font-semibold text-slate-900">{{ $item->product->product_name }}</td>
+                            <td class="py-3 font-semibold text-slate-900">
+                                {{ $item->product->product_name }}
+                                @if ($item->size)
+                                    <span class="ml-1 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold px-1.5 py-0.5">{{ $item->size->size }}</span>
+                                @endif
+                            </td>
                             <td class="py-3 text-slate-500">{{ $item->quantity }}</td>
                             <td class="py-3 text-right text-slate-500">Rp{{ number_format($item->price, 0, ',', '.') }}</td>
                             <td class="py-3 text-right font-bold text-slate-900">Rp{{ number_format($item->subtotal, 0, ',', '.') }}</td>

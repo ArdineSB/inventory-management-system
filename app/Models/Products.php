@@ -12,11 +12,27 @@ class Products extends Model
     protected $fillable = [
         'product_image',
         'product_name',
-        'product_quantity',
         'product_price',
-        'size',
         'category_name',
         'supplier_name',
         'product_description',
     ];
+
+    /**
+     * Varian ukuran produk — stok disimpan per ukuran.
+     * (FK eksplisit 'product_id' — nama model Products jamak bikin
+     * Laravel salah menebak jadi 'products_id'.)
+     */
+    public function sizes()
+    {
+        return $this->hasMany(ProductSize::class, 'product_id');
+    }
+
+    /**
+     * Total stok semua ukuran (untuk tampilan ringkas).
+     */
+    public function getTotalStockAttribute(): int
+    {
+        return (int) $this->sizes()->sum('quantity');
+    }
 }

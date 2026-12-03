@@ -23,6 +23,11 @@
                title="Orders">
                 <x-icon name="receipt" class="w-5 h-5"/>
             </a>
+            <a href="{{ route('admin.view_stock') }}"
+               class="w-10 h-10 rounded-lg grid place-items-center {{ request()->routeIs('admin.view_stock') ? 'bg-blue-50 text-blue-600' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700' }}"
+               title="Restock">
+                <x-icon name="sliders" class="w-5 h-5"/>
+            </a>
             <a href="{{ route('admin.view_product') }}"
                class="w-10 h-10 rounded-lg grid place-items-center {{ request()->routeIs('admin.*product*') ? 'bg-blue-50 text-blue-600' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700' }}"
                title="Products">

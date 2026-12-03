@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use App\Models\Products;
+use App\Models\ProductSize;
 use App\Models\Order;
 use App\Http\Controllers\Concerns\ManagesCart;
 
@@ -28,27 +29,29 @@ class UserController extends Controller
 
     public function Dashboard(){
         if(Auth::check() && Auth::user()->type=="user"){
-            $availableProducts = Products::where('product_quantity', '>', 0)->count();
+            $availableProducts = Products::whereHas('sizes', function ($query) {
+                $query->where('quantity', '>', 0);
+            })->count();
             $myOrdersCount = Order::where('user_id', Auth::id())->count();
             $myOrders = Order::with('items')->where('user_id', Auth::id())->latest('id')->limit(5)->get();
 
             return view('user.dashboard', compact('availableProducts', 'myOrdersCount', 'myOrders'));
         } else if(Auth::check() && Auth::user()->type=="admin"){
             $totalProducts = Products::count();
-            $stockSafe = Products::where('product_quantity', '>=', 6)->count();
+            $stockSafe = ProductSize::where('quantity', '>=', 6)->count();
             $ordersCount = Order::count();
             $ordersToday = Order::whereDate('order_date', now()->toDateString())->count();
-            $lowStock = Products::whereBetween('product_quantity', [1, 5])->count();
-            $outStock = Products::whereNull('product_quantity')->orWhere('product_quantity', 0)->count();
+            $lowStock = ProductSize::whereBetween('quantity', [1, 5])->count();
+            $outStock = ProductSize::where('quantity', 0)->count();
 
             $latestOrder = Order::with('items.product')->latest('id')->first();
             $orders = Order::latest('id')->limit(5)->get();
             $allOrders = Order::latest('id')->limit(8)->get();
             $maxTotal = $allOrders->max('total') ?: 1;
 
-            $alertProducts = Products::whereNull('product_quantity')
-                ->orWhere('product_quantity', '<=', 5)
-                ->orderBy('product_quantity', 'asc')
+            $alertProducts = ProductSize::with('product')
+                ->where('quantity', '<=', 5)
+                ->orderBy('quantity', 'asc')
                 ->limit(5)
                 ->get();
 
@@ -78,7 +81,9 @@ class UserController extends Controller
 
     public function catalog()
     {
-        $products = Products::where('product_quantity', '>', 0)->get();
+        $products = Products::whereHas('sizes', function ($query) {
+            $query->where('quantity', '>', 0);
+        })->with('sizes')->get();
         $cart = session('cart', []);
 
         return view('user.catalog', compact('products', 'cart'));
@@ -98,10 +103,7 @@ class UserController extends Controller
         return view('user.view_order', compact('order'));
     }
 
-    /**
-     * Invoice siap cetak milik user yang login
-     * (hanya order milik sendiri yang bisa diakses).
-     */
+
     public function invoice($id)
     {
         $order = Order::with('items.product')->where('user_id', Auth::id())->findOrFail($id);
