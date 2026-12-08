@@ -15,7 +15,7 @@
 
 Dibangun sebagai **Project Akhir mata kuliah Pemrograman Framework (Laravel)** — Politeknik Elektronika Negeri Surabaya.
 
-## ✨ Fitur
+## Fitur
 
 **Sisi Pelanggan**
 - Landing page publik dengan koleksi live dari database
@@ -34,13 +34,11 @@ Dibangun sebagai **Project Akhir mata kuliah Pemrograman Framework (Laravel)** �
 - Batalkan pesanan — stok semua varian otomatis kembali ke gudang
 - Export daftar pesanan ke CSV
 
-## 🧱 Skema Database (7 tabel bisnis)
+## Skema Database (7 tabel bisnis)
 
-```
-users ──1:N──> orders ──1:N──> order_items ──> product_sizes ──N:1──> products
-                                     │                              categories, suppliers
-                                     └──────────> products ────────────────┘
-```
+![Diagram relasi tujuh tabel bisnis Lokalwear](docs/diagram/relasi-data.svg)
+
+[Buka sumber diagram HTML](docs/diagram/relasi-data.html). Garis solid menunjukkan relasi yang dijaga database; garis putus-putus menunjukkan referensi yang dipakai aplikasi tanpa *foreign key* (kunci penghubung antar tabel).
 
 | Tabel | Isi |
 |---|---|
@@ -52,14 +50,14 @@ users ──1:N──> orders ──1:N──> order_items ──> product_sizes
 | `orders` | Kepala pesanan: pelanggan, alamat, total, status, pembayaran |
 | `order_items` | Detail pesanan: varian ukuran apa, jumlah, harga, subtotal |
 
-## ⚖️ Transaksi Database (Inti Sistem)
+## Transaksi Database (Inti Sistem)
 
 Dua proses bisnis berjalan dalam `DB::transaction` — satu aksi menulis ke beberapa tabel DAN mengubah stok, dijamin atomik (semua jadi atau semua batal):
 
 1. **Place order** (`ManagesCart::place_order`) — sekali checkout: INSERT `orders` + INSERT `order_items` + UPDATE stok `product_sizes` (berkurang). Stok kurang di tengah proses → exception → seluruh penulisan di-rollback.
 2. **Cancel order** (`AdminController::cancel_order`) — batalkan pesanan: UPDATE stok semua varian (kembali) + UPDATE `orders.status = 'dibatalkan'`.
 
-## 🛠️ Instalasi
+## Instalasi
 
 ```bash
 git clone https://github.com/ArdineSB/inventory-management-system.git
@@ -80,20 +78,20 @@ Seed data demo (opsional — jangan `migrate:fresh` di database yang sudah teris
 mysql -u root inventory < database/seed-fashion.sql
 ```
 
-## 🔑 Akun Demo
+## Akun Demo
 
 | Role | Email | Password |
 |---|---|---|
 | Admin | `testadmin@gmail.com` | `2468` |
 | Pelanggan | `testuser@gmail.com` | `2468` |
 
-## 🧰 Tech Stack
+## Tech Stack
 
 Laravel 12 (PHP 8.2) · Blade · Eloquent ORM · MySQL 8.4 · Tailwind CSS 3 · Alpine.js · Vite · Auth: Laravel Breeze (dimodifikasi — role admin/user + middleware)
 
 > Grafik dashboard, keranjang, export CSV, dan invoice PDF semuanya tanpa library tambahan — implementasi native (CSS murni, session, `fputcsv`, `window.print`).
 
-## 📁 Struktur Ringkas
+## Struktur Ringkas
 
 ```
 app/Http/Controllers/           AdminController, UserController, ProfileController

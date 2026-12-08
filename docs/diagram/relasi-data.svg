@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-labelledby="relasi-data-title relasi-data-desc" id="relasi-data-root">
+<title id="relasi-data-title">Relasi data Lokalwear</title>
+<desc id="relasi-data-desc">Tujuh tabel bisnis Lokalwear, dengan garis solid untuk relasi yang dijaga database dan garis putus-putus untuk referensi yang hanya dipakai aplikasi.</desc>
+  <defs>
+      <style>#relasi-data-root { color: #1c1917; font-family: system-ui,sans-serif; }
+      #relasi-data-root .diagram-container { width:100%;overflow-x:auto }
+      @media print {
+#relasi-data-root .diagram-container { overflow-x:visible }
+}</style>
+  </defs>
+<rect width="960" height="600" fill="#faf9f6"/>
+<g fill="#57534e" font-family="ui-monospace, Consolas, monospace" font-size="12">
+<text x="48" y="54" letter-spacing="2">LOKALWEAR / SKEMA BISNIS</text>
+<text x="48" y="120">Dari akun pelanggan ke detail pesanan dan stok per ukuran.</text>
+</g>
+<text x="48" y="94" fill="#1c1917" font-family="Fraunces, Georgia, serif" font-size="28" font-weight="600">Relasi data Lokalwear</text>
+<path d="M48 140 H912 M48 516 H912" stroke="#d6d3d1"/>
+<g fill="none" stroke="#57534e" stroke-width="1.5">
+<path d="M248 216 H356 M556 216 H664 M556 364 H664"/>
+<path d="M696 280 V300 Q696 308 688 308 H464 Q456 308 456 316 V328"/>
+<path d="M788 280 V328 M248 348 H356 M248 428 H356" stroke-dasharray="5 4"/>
+</g>
+<g fill="#57534e" font-family="ui-monospace, Consolas, monospace" font-size="11" text-anchor="middle">
+<text x="268" y="205">0..1</text><text x="336" y="205">0..N</text>
+<text x="576" y="205">1</text><text x="644" y="205">0..N</text>
+<text x="576" y="353">1</text><text x="644" y="353">0..N</text>
+<text x="673" y="297">0..N</text><text x="443" y="321">1</text>
+<text x="811" y="296">0..N</text><text x="811" y="319">0..1</text>
+<text x="302" y="337">NAMA</text><text x="302" y="417">NAMA</text>
+</g>
+<g font-family="system-ui, sans-serif" font-size="14" font-weight="650" fill="#1c1917">
+<g transform="translate(48 164)"><rect width="200" height="104" rx="6" fill="#fff" stroke="#78716c"/><text x="16" y="28">users</text><path d="M16 40 H184" stroke="#d6d3d1"/><text x="16" y="63" class="fields" font-size="11" font-weight="400" font-family="Consolas, monospace"># id<tspan x="16" dy="18">type</tspan></text></g>
+<g transform="translate(356 164)"><rect width="200" height="104" rx="6" fill="#fff" stroke="#78716c"/><text x="16" y="28">orders</text><path d="M16 40 H184" stroke="#d6d3d1"/><text x="16" y="63" font-size="11" font-weight="400" font-family="Consolas, monospace"># id · user_id<tspan x="16" dy="18">status · total</tspan></text></g>
+<g transform="translate(664 152)"><rect width="200" height="128" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/><text x="16" y="28">order_items</text><path d="M16 40 H184" stroke="#bfdbfe"/><text x="16" y="63" font-size="11" font-weight="400" font-family="Consolas, monospace"># id · order_id<tspan x="16" dy="18">product_id · product_size_id</tspan><tspan x="16" dy="18">quantity · subtotal</tspan></text></g>
+<g transform="translate(48 320)"><rect width="200" height="56" rx="6" fill="#fff" stroke="#78716c"/><text x="16" y="23">categories</text><text x="16" y="43" font-size="11" font-weight="400" font-family="Consolas, monospace"># id · category_name</text></g>
+<g transform="translate(48 400)"><rect width="200" height="56" rx="6" fill="#fff" stroke="#78716c"/><text x="16" y="23">suppliers</text><text x="16" y="43" font-size="11" font-weight="400" font-family="Consolas, monospace"># id · supplier_name</text></g>
+<g transform="translate(356 328)"><rect width="200" height="116" rx="6" fill="#fff" stroke="#78716c"/><text x="16" y="28">products</text><path d="M16 40 H184" stroke="#d6d3d1"/><text x="16" y="63" font-size="11" font-weight="400" font-family="Consolas, monospace"># id · product_name<tspan x="16" dy="18">category_name</tspan><tspan x="16" dy="18">supplier_name</tspan></text></g>
+<g transform="translate(664 328)"><rect width="200" height="96" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/><text x="16" y="28">product_sizes</text><path d="M16 40 H184" stroke="#bfdbfe"/><text x="16" y="63" font-size="11" font-weight="400" font-family="Consolas, monospace"># id · product_id<tspan x="16" dy="18">size · quantity</tspan></text></g>
+</g>
+<g stroke="#57534e" stroke-width="1.5"><path d="M48 552 H80"/><path d="M300 552 H332" stroke-dasharray="5 4"/></g>
+<g fill="#57534e" font-family="system-ui,sans-serif" font-size="12"><text x="92" y="556">Relasi dijaga database</text><text x="344" y="556">Referensi di aplikasi, tanpa foreign key</text><text x="668" y="556"># Kunci utama · N = banyak</text></g>
+</svg>
